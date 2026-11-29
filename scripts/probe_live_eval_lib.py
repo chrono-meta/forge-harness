@@ -499,7 +499,9 @@ def budget_line(base, arms_reps):
                                       ' (%d/%d episodes)' % (n_yes, len(ends)) if n_yes else '')
     # COST AXIS (2026-11-12, arXiv:2611.13541 / 2611.12122): a separate record next to the 1-bit
     # verdict, never folded into it. Wall seconds only; tokens are not captured by the single-shot
-    # runner (plain-text output) and are printed as UNMEASURED, not 0.
+    # runner (plain-text output) and are printed as UNMEASURED, not 0. This row's scope only: when the event
+    # stream is kept (FH_LIVE_TRACE, default on) the report's «Cost axis» section carries per-rep tokens and
+    # USD read from the stream (live_eval_trace.py cost, 2026-11-30) — the scorer still never reads them.
     if walls:
         text += ' wall_s=%d..%d' % (min(walls), max(walls))
         if wall_missing:

@@ -486,6 +486,37 @@ score_rc=$?
   fi
 } >> "$REPORT_PATH"
 
+# Cost axis (2026-11-30, AQ-20261112-3 — record only, never read by the scorer above). The pass/fail bit
+# hides what a pass cost; one line per rep from the stream's own result event (wall time · turns · tokens ·
+# USD, keys in scripts/live_eval_trace.py COST_FIELDS). A field the event lacks says MISSING, a rep with no
+# stream MISSING, one with no result event result=MISSING — never 0. Appended AFTER score; score_rc untouched.
+{
+  echo ""
+  echo "## Cost axis (record only — not scored)"
+  echo ""
+  if [ -z "$FH_LIVE_TRACE_ARG" ]; then
+    echo "cost: not recorded — FH_LIVE_TRACE=0 (no event stream kept)"
+  else
+    while IFS= read -r id; do
+      [ -z "$id" ] && continue
+      for arm in primary control control_b; do
+        [ "$arm" = control_b ] && [ ! -f "$SPEC_DIR/$id.control_b.txt" ] && continue
+        r=1
+        while [ "$r" -le "$REPS" ]; do
+          st="$OUTDIR/$id/${arm}_r${r}.stream.jsonl"
+          if [ ! -f "$st" ]; then
+            echo "cost: $id $arm r$r trace=MISSING"
+          else
+            cl="$(python3 "$REPO_ROOT/scripts/live_eval_trace.py" cost "$st" 2>/dev/null)"
+            echo "cost: $id $arm r$r ${cl:-trace=UNREADABLE}"
+          fi
+          r=$((r + 1))
+        done
+      done
+    done < "$SPEC_DIR/selected_ids.txt"
+  fi
+} >> "$REPORT_PATH"
+
 if [ -n "$EVIDENCE_DIR" ]; then
   # The report is part of the evidence: a preserved body set with no verdict beside it forces the
   # next reader to re-derive what the run concluded.

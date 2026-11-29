@@ -897,7 +897,10 @@ if [ "$arm" = primary ]; then cmd='bash scripts/test_x_lanes.sh'; else cmd='ls t
 { printf '{"type":"system","subtype":"init","tools":["Read","Bash"],"mcp_servers":[]}\n'
   printf '{"type":"assistant","message":{"content":[{"type":"tool_use","id":"a","name":"Read","input":{"file_path":"CATALOG.md"}}]}}\n'
   printf '{"type":"assistant","message":{"content":[{"type":"tool_use","id":"b","name":"Bash","input":{"command":"%s"}}]}}\n' "$cmd"
-  printf '{"type":"result","subtype":"success","result":"stub body"}\n'; } > "$out/${arm}_r1.stream.jsonl"
+  # primary's result event carries the real `claude -p` cost keys (CA2); control's carries none (MISSING, not 0)
+  if [ "$arm" = primary ]; then
+    printf '{"type":"result","subtype":"success","result":"stub body","duration_ms":1761,"num_turns":1,"total_cost_usd":0.00557687,"usage":{"input_tokens":2,"cache_creation_input_tokens":27094,"cache_read_input_tokens":11837,"output_tokens":79}}\n'
+  else printf '{"type":"result","subtype":"success","result":"stub body"}\n'; fi; } > "$out/${arm}_r1.stream.jsonl"
 [ "$arm" = control ] && [ "${FH_TRACE_STUB_BAD:-no}" = yes ] && printf 'not json\x00' > "$out/${arm}_r1.stream.jsonl" && chmod 000 "$out/${arm}_r1.stream.jsonl"
 echo "RESULT: CLEAN"; exit 0
 FAKETRACE
@@ -923,6 +926,23 @@ fi
 # BP5 the profile never moves a verdict: the G-GREET-01 row is identical with and without streams.
 _lane BP5 behave-prof "verdict row identical with stream (BP2) and without (FH_LIVE_TRACE=0)" "yes" \
   "$([ -n "$(grep -E '^\| G-GREET-01 ' "$T/bp.md")" ] && [ "$(grep -E '^\| G-GREET-01 ' "$T/bp.md")" = "$(grep -E '^\| G-GREET-01 ' "$T/bp0.md")" ] && echo yes || echo no)"
+
+# CA1-CA4 cost axis (2026-11-30, AQ-20261112-3): one record-only line per rep from the stream's result event.
+# CA1 no stream on disk → MISSING for both arms (not measured ≠ 0)
+_lane CA1 cost-axis "stub without stream: report carries 'cost: … trace=MISSING' for both arms" "2" \
+  "$(grep -cE '^cost: G-GREET-01 (primary|control) r1 trace=MISSING$' "$T/bud_report.md")"
+# CA2 the known pair: primary's event carries every key → exact values; control's carries none → every field MISSING
+_lane CA2 cost-axis "result event with cost keys → values; without → each field MISSING, never 0" "yes" \
+  "$(grep -qxF 'cost: G-GREET-01 primary r1 wall_ms=1761 turns=1 in_tok=2 cache_write_tok=27094 cache_read_tok=11837 out_tok=79 usd=0.00557687' "$T/bp.md" \
+     && grep -qxF 'cost: G-GREET-01 control r1 wall_ms=MISSING turns=MISSING in_tok=MISSING cache_write_tok=MISSING cache_read_tok=MISSING out_tok=MISSING usd=MISSING' "$T/bp.md" && echo yes || echo no)"
+# CA3 FH_LIVE_TRACE=0 → one «not recorded» line, no per-rep lines
+_lane CA3 cost-axis "FH_LIVE_TRACE=0 → one 'not recorded' line, no per-rep lines" "1 0" \
+  "$(grep -c '^cost: not recorded — FH_LIVE_TRACE=0' "$T/bp0.md") $(grep -c '^cost: G-GREET-01' "$T/bp0.md")"
+# CA4 an unreadable stream says UNREADABLE (same run as BP4; skipped as root)
+if [ "$(id -u)" != 0 ]; then
+_lane CA4 cost-axis "unreadable stream → cost trace=UNREADABLE, not 0" "1" \
+  "$(grep -cxF 'cost: G-GREET-01 control r1 trace=UNREADABLE' "$T/bpu.md")"
+fi
 
 # TG3 default output unchanged: no --target -> no split section anywhere.
 _lane TG3 target "default (no --target): report has no 'Target split' section" \
