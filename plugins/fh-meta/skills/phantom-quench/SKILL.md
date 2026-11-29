@@ -1,16 +1,19 @@
 ---
 name: phantom-quench
 description: >-
+  Use when someone asks whether the numbers, quotes, citations, names or claims in a
+  document, report or slide are backed by a source, where a figure came
+  from, or whether it is grounded enough to share or publish.
   Input-tracing grounding audit for artifacts such as test cases, analysis reports,
   and design docs. Extracts proper nouns, numbers, citations, version claims, and
   branching conditions, then back-traces each to declared local files by grep or to
-  external sources by fetch-and-support checks. Marks missing anchors as Phantom
-  Claims and cited-but-unsupporting anchors as Unsupported. A claim is grounded only
+  external sources by fetch-and-support checks. A claim is grounded only
   by non-model evidence: a local hit or literal source span, never another model's
   agreement. Renamed from source-grounding-audit; old-name references still route
   here. Triggered by: "phantom detection", "phantom claim", "source back-trace",
   "where did this come from", "verify source", "does the source support this claim",
-  "grounding audit", "source grounding audit", "citation support check".
+  "grounding audit", "citation support check", "is this figure real?", "can I back up these claims?", "fact-check this report",
+  "이 숫자 근거 있어?", "출처 맞는지 확인해줘", "인용 제대로 됐나 봐줘".
 user-invocable: true
 allowed-tools: ["Read", "Write", "Edit", "Bash", "Grep", "Glob", "WebFetch", "WebSearch"]
 model: sonnet

@@ -1,6 +1,6 @@
 ---
 name: deep-clarify
-description: Clarifies ambiguous requests through Socratic dialogue, drawing out goals, completion criteria, and constraints to produce a structured spec document. Pre-dispatch requirement clarification step for agent dispatch. Triggered by "I don't know what to build", "how should I approach this", "organize this for me", "clarify this", "deep-clarify".
+description: Use before building when a request to make something is too vague to start — a wish for a tool, app, bot or automation described only by the problem or the hope behind it, with no clear task or finish line. Not for concrete requests whose task and result are already clear. Clarifies ambiguous requests through Socratic dialogue, drawing out goals, completion criteria, and constraints to produce a structured spec document. Pre-dispatch requirement clarification step for agent dispatch. Triggered by "I don't know what to build", "how should I approach this", "organize this for me", "clarify this", "deep-clarify", "I want something that makes our work easier", "can you make a tool for this problem?", "뭔가 만들고 싶은데", "이런 거 자동화하는 거 만들어 줘", "어디서부터 시작하지".
 user-invocable: true
 allowed-tools: ["Read", "Write", "Bash", "Glob"]
 model: sonnet

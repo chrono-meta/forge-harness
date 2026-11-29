@@ -1,16 +1,20 @@
 ---
 name: steel-quench
 description: >-
-  All-angle verification meta-skill for near-complete artifacts. Turns vague design
+  Use when someone asks whether a design, plan, proposal or near-finished change is
+  sound enough to go ahead with, or wants its weak points, risks or failure cases found
+  before it is shared, handed off, merged or built on. All-angle verification
+  meta-skill for near-complete artifacts. Turns vague design
   anxiety into structured challenger waves using fh-commons:quench-challenger, then
   drives defense and convergence until root weaknesses, residual risks, and added
-  complexity are explicit. Covers standard attack/defense rounds, optional
-  Meta-Aware Adversary mode for AI-specific risks such as hallucination, context
-  collapse, prompt injection, and tool lock-in, and Wave-P3 re-attack after an
-  upstream gate declares PASS. Built-in outputs emphasize attack-plus-prescription
-  pairs and can feed fh-meta:persona-innovator after convergence. Triggered by:
+  complexity are explicit. Optional Meta-Aware Adversary mode for AI-specific risks
+  (hallucination, prompt injection, tool lock-in) and Wave-P3 re-attack after an
+  upstream gate declares PASS. Triggered by:
   "quench this", "devil's judgment", "all-angle review", "end-to-end verification",
-  "steel quench", "deep pre-completion inspection", "did it really pass?".
+  "steel quench", "deep pre-completion inspection", "did it really pass?",
+  "can we go with this design?", "poke holes in this plan", "what could go wrong
+  with this approach?", "이 설계 괜찮아?", "이대로 진행해도 될까", "약점 찾아줘",
+  "넘기기 전에 구멍 있는지 봐줘".
 user-invocable: true
 allowed-tools: ["Read", "Write", "Edit", "Bash", "Grep", "Glob", "WebSearch", "Agent"]
 model-note: session-inherit — Sonnet base is first-class (sonnet_floor_doctrine.md); depth-critical judged steps route to dispatch (opus agent / cross-family sidecar, consent-gated), never a substrate requirement
