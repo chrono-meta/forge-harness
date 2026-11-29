@@ -190,6 +190,21 @@ def extract_digest(digest):
 _HEAD_RE = re.compile(r"^(###+ |\*\*|[0-9]+\. |- \*\*)")
 
 
+def _default_section_re():
+    """digest_landing_check.sh 와 같은 파일(scripts/digest_candidate_heading.re)에서 기본 절 제목 정규식을 읽는다.
+    못 읽으면 rc=10 으로 멈춘다 — 빈 정규식은 모든 줄에 맞아 엉뚱한 절을 후보로 읽는다."""
+    try:
+        with open(os.path.join(HERE, "digest_candidate_heading.re"), encoding="utf-8") as f:
+            pat = f.readline().strip()
+    except OSError:
+        pat = ""
+    if not pat:
+        sys.stderr.write("HARNESS-ERROR: cannot read the candidate heading pattern %s (or set DLC_SECTION_RE)\n"
+                         % os.path.join(HERE, "digest_candidate_heading.re"))
+        sys.exit(10)
+    return pat
+
+
 def digest_heads(digest):
     """다이제스트 후보 절의 머리 줄 → {검증기 이름표: 머리 문장 전체}.
     이름표는 digest_landing_check.sh 의 awk 와 같은 규칙으로 만든다(머리 표기 떼기 · 첫 굵은 글씨까지 · 공백 기준 앞 6낱말).
@@ -199,7 +214,7 @@ def digest_heads(digest):
         lines = open(digest, encoding="utf-8").read().splitlines()
     except Exception:
         return {}
-    sec = re.compile(os.environ.get("DLC_SECTION_RE") or r"^## .*Immediate Application Candidates")
+    sec = re.compile(os.environ.get("DLC_SECTION_RE") or _default_section_re())
     out, inblk = {}, False
     for line in lines:
         if sec.search(line):
@@ -438,6 +453,17 @@ def self_test():
             f.write("# d\n\n## Warning Signals\n\n- 무관\n")
         rc, out = run("import-digest", e, env={"CLAUDE_PROJECT_DIR": ROOT})
         res.append(("D2 digest without the section is an error (rc 10), not 0 candidates", rc == 10 and len(load(q)) == n1))
+        # 2026-11-28 부터 digest 가 한국어 절 제목을 쓴다 — 두 사이트(검증기 --extract · 이 파일의 digest_heads)가
+        # 같은 정규식 파일을 읽는지. 검증기만 되돌리면 rc 10, digest_heads 만 되돌리면 «이름표만» 이 붙는다.
+        ko = os.path.join(td, "frontier_digest_2026_11_28.md")
+        with open(ko, "w", encoding="utf-8") as f:
+            f.write("# d\n\n## FH 즉시 적용 후보\n\n"
+                    "- **한국어 제목 아래 후보 하나 (`builtin_capability_map`).** 본문.\n"
+                    "- **한국어 제목 아래 후보 둘.** 본문.\n\n## 경고 신호\n\n- 무관\n")
+        rc, out = run("import-digest", ko, env={"CLAUDE_PROJECT_DIR": ROOT})
+        kog = [r["item"] for r in load(q) if r["source"] == "digest:frontier_digest_2026_11_28.md"]
+        res.append(("D6 the Korean heading «## FH 즉시 적용 후보» is found by both sites (rc 0, 2 full heads, no «이름표만»)",
+                    rc == 0 and len(kog) == 2 and not any("[이름표만" in i for i in kog)))
         # AQ-20261029-4 — 항목은 검증기의 6낱말 이름표가 아니라 머리 문장 전체다(목록 · 표 두 형식)
         lg = os.path.join(td, "frontier_digest_2026_10_29.md")
         long_head = "교차 계열 검증 집계에서 «같은 근거의 재전달» 을 한 표로 센다 (`arXiv:2610.36151`)."

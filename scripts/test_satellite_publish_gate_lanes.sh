@@ -241,7 +241,7 @@ _runner_witness() { # echoes verdict-word from the log
   ( cd "$td" && git init -q . && git config user.email t@t && git config user.name t ) >/dev/null 2>&1
   mkdir -p "$td/scripts" "$td/out" "$td/knowledge"
   cp "$ROOT/scripts/frontier_digest_daily.sh" "$ROOT/scripts/digest_landing_check.sh" \
-     "$ROOT/scripts/utterance_landing_check.sh" "$td/scripts/"
+     "$ROOT/scripts/digest_candidate_heading.re" "$ROOT/scripts/utterance_landing_check.sh" "$td/scripts/"
   chmod +x "$td/scripts/digest_landing_check.sh"
   printf '#!/usr/bin/env bash\nexit 0\n' > "$td/scripts/stub-claude"; chmod +x "$td/scripts/stub-claude"
   local d; d=$(date +%Y_%m_%d)
