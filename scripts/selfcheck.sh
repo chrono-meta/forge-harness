@@ -1365,6 +1365,8 @@ for _pair in \
   "scripts/utterance_intake.sh|scripts/test_utterance_intake_lanes.sh" \
   "scripts/transcript_utterances.py|scripts/test_utterance_intake_lanes.sh" \
   "scripts/compaction_probe.sh|scripts/test_utterance_intake_lanes.sh" \
+  `# 회고 나이 경보(2026-11-30) — close_retro granted 인데 회고 신호가 N≥2일 없으면 압축 복구 출력에 한 줄. 기록 속성만 본다.` \
+  "scripts/retro_age_check.sh|scripts/test_retro_age_check_lanes.sh" \
   "scripts/session_close_check.sh|scripts/test_utterance_intake_lanes.sh" \
   `# ── 발화 체크리스트 훅(2026-10-18): 말한 순간 받아 적기 · 중간 점검 · 한글 턴. files[] 로 배포(selfcheck 가 이름을 대므로 package-coverage 가 요구) ──` \
   "scripts/utterance_checklist_hook.sh|scripts/test_utterance_checklist_hook_lanes.sh" \

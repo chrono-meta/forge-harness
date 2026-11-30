@@ -60,7 +60,7 @@ Session end
 
   진입 조건 (기계적, 이 순서로):
     1. `tracks/_meta/user_adaptation_profile.md` frontmatter 의 `close_retro`
-         granted  → 실행
+         granted  → 실행 — **다시 묻지 않는다**(승인은 이미 기록됐다). FH 자산이 안 바뀐 마감이면 Step 0-d 만 돌고 나머지 단계는 건너뛴다
          declined → 건너뛴다. **다시 묻지 않는다**(operational_adaptation.md no-re-nag)
          unset / UAP 부재 / ephemeral → **실행하지 않고, 지어내지도 않는다.**
            운영자 맥락이면(= `CLAUDE.local.md` 존재, `psa_detect_operator_context()` 와 같은
@@ -71,16 +71,26 @@ Session end
     🟥 **운영자 맥락이라고 자동 granted 가 아니다.** 파일이 존재해서 승인되는 게 아니라
        **운영자 발화가 인용돼 기록되는 순간** 승인된다. 전자는 세션이 자기 권한을 넓히는 형태다.
 
-  산출: 오늘자 `tracks/_meta/fh_signal_{date}_{source}.md` 에 `retro: close` 를 달고
+  기간 마감 (period, 2026-11-30): 마감 없이 이어지는 긴 세션(거버너 · 야간 자율주행)은 Step 0-d 를
+    부르는 사건이 오지 않는다 — 실측: 11-14 뒤 16일 동안 회고 0건, 아무 계기도 몰랐다.
+    그래서 `close_retro: granted` 이고 **마지막 회고 신호(`retro: close|period`)가 24시간보다
+    오래된** 세션은, 다음 중 먼저 오는 때에 **Step 0-d 만** 돈다(harvest-loop 나머지 단계는 마감 때):
+      · 세션 저장(«저장만» · save session) · 하루 보고(아침 보고 · 일일 인계) 를 쓸 때
+      · 압축 복구 출력에 `ⓘ [retro]` 줄이 보일 때 (`scripts/retro_age_check.sh` — 기록만, 2일 이상)
+    산출은 아래와 같고 `retro: close` 대신 `retro: period` 를 달며, frontmatter 에
+    `window: <마지막 회고 신호 날짜> → <오늘>` 을 적는다. 정정 건수는 그 구간의 전사본에서 센다.
+    진입 조건(granted / declined / unset)은 위 그대로다 — 기간 마감이 승인을 넓히지 않는다.
+
+  산출: 오늘자 `tracks/_meta/fh_signal_{date}_{source}.md` 에 `retro: close` (기간 마감이면 `retro: period`) 를 달고
         `## Session Retrospective` 5필드를 채운다(형식 정본 = fh_detail_protocols.md).
         「없음」·「0」도 유효한 값이고, **비우는 것만 안 된다.**
 
   Done When:
-    + 오늘자 signal 파일이 존재하고 `retro: close` 를 달고 있다              — mandatory-pass
+    + 오늘자 signal 파일이 존재하고 `retro: close` (기간 마감이면 `retro: period` + `window:`) 를 달고 있다 — mandatory-pass
     + Session Retrospective 5필드가 전부 채워졌다                             — mandatory-pass
     + 정정 건수는 **세었지 회상하지 않았다**                                   — measured
     + FH Registration Candidate 가 비면 그 이유가 한 줄 적혀 있다             — mandatory-pass
-    + 같은 마감에 먼저 돈 ②-s 승화 후보 표(claude_md_full_reference §Session Wrap-up)를 그 칸에 옮겼다 — mandatory-pass
+    + (`retro: close` 만) 같은 마감에 먼저 돈 ②-s 승화 후보 표(claude_md_full_reference §Session Wrap-up)를 그 칸에 옮겼다 — mandatory-pass. `retro: period` 는 ②-s 를 돌지 않으므로 그 칸에 «기간 회고 — ②-s 는 마감 때» 한 줄을 적는다
 
   ⚠️ `session_close_check.sh` 에 기계 검사를 **붙이지 않는다.** 값싸게 붙일 수 있는 형태는
      «오늘자 signal 이 있나» 인데 그건 *존재*만 재고 *회고했나*는 못 잰다 — CLAUDE.md 가 ④ 메모리

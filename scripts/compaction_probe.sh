@@ -231,6 +231,17 @@ do_digest() {
   echo "── 열어야 할 정본 ──"
   awk '/^## 열어야 할 정본/{f=1;next} /^## /{f=0} f' "$sealfile" 2>/dev/null | grep -v '^$'
   grep -E '^payload: ' "$sealfile" 2>/dev/null
+  # Retro age (record-only, 2026-11-30): a long-lived session never reaches a full close, so the
+  # close retro (harvest-loop Step 0-d) stopped for 16 days unseen. Compaction is the event such a
+  # session DOES reach — say here how old the last retro signal is. Prints nothing when fresh,
+  # when close_retro is not granted, or when there is no UAP (fresh clone · CI).
+  if [ -f "$REPO_ROOT/scripts/retro_age_check.sh" ]; then
+    # The checker always exits 0; a non-zero rc here is a shell-level failure — say it, never silence.
+    bash "$REPO_ROOT/scripts/retro_age_check.sh" 2>/dev/null \
+      || echo "ⓘ [retro] retro_age_check.sh 실행 실패(rc=$?) — 회고 나이 UNMEASURED"
+  else
+    echo "ⓘ [retro] scripts/retro_age_check.sh 가 없다 — 회고 나이 UNMEASURED (신선하다는 뜻이 아니다)"
+  fi
   echo
   # 🟥 2026-08-23: 이 블록은 절 전체를 뽑아 `head -20` 했다. seal 은 «파일 목록 → 브랜치 →
   # 미푸시» 순으로 쓰므로, 파일이 캡을 채우면 **브랜치·미푸시가 조용히 사라진다** — 트리가

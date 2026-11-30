@@ -89,6 +89,19 @@ _lane "②-P2 explicit skip note → silent"               "$WARN2" 0 "$(_fixtur
 _lane "②-P1 run recorded → prints the ✅ form"          "$OK2"   1 "$(_fixture 1 '- harvest-loop 실행 완료')"
 _lane "②-C  no FH asset touched → no ② line at all"    ' ② '    0 "$(_fixture 0 '- 항목 하나')"
 
+# ②-retro record-only line (2026-11-30): close_retro granted ⇒ Step 0-d owed at every close.
+_retro_fx() {  # $1=fixture dir  $2=close_retro value  $3=retro signal date ('' = none)
+  printf -- '---\nclose_retro: %s\n---\n' "$2" > "$1/tracks/_meta/user_adaptation_profile.md"
+  [ -n "$3" ] && printf -- '---\nretro: close\n---\n## Session Retrospective\n- 정정: 0 — 없음\n- 반복: 신규\n' > "$1/tracks/_meta/fh_signal_$3_fx.md"
+  printf '%s' "$1"
+}
+RI='ⓘ ②-retro close_retro granted — last retro signal'; RK='✅ ②-retro'
+_lane "②r-N  granted · old retro → names the owed Step 0-d"   "$RI" 1 "$(_retro_fx "$(_fixture 0 '- 항목 하나')" granted 2020-01-01)"
+_lane "②r-P  granted · retro dated today → ✅"                 "$RK" 1 "$(_retro_fx "$(_fixture 0 '- 항목 하나')" granted "$TODAY")"
+_lane "②r-C  declined → no ②-retro line"                       '②-retro' 0 "$(_retro_fx "$(_fixture 0 '- 항목 하나')" declined 2020-01-01)"
+_lane "②r-C2 no profile → no ②-retro line"                     '②-retro' 0 "$(_fixture 0 '- 항목 하나')"
+_lane "②r-N2 granted · no retro at all → names it"            'ⓘ ②-retro close_retro granted and no countable' 1 "$(_retro_fx "$(_fixture 0 '- 항목 하나')" granted '')"
+
 # ⑤-catches record-only line (2026-11-13): known-pair + English heading + near-miss heading + no file
 CA='ⓘ ⑤-catches'; CP='✅ ⑤-catches'
 _lane "⑤c-N  no catches section → record-only line"        "$CA" 1 "$(_fixture 0 '- 항목 하나')"
