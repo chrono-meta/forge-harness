@@ -48,6 +48,13 @@ ACCEPTED_ABSENT=(
   #    does not ship; selfcheck lists the lane in CHECKOUT_ONLY_SUITES, so a consumer tree skips it by name.
   "scripts/cartridge_layer_check.py"
   "scripts/test_cartridge_layer_lanes.sh"
+  # 2026-12-01 — the builder of the public cartridge repository's tree and its lane, and the two files only that
+  #    tree uses (its README and its marketplace head). They read the cartridge plugin folders, which the package
+  #    does not ship; selfcheck lists the lane in CHECKOUT_ONLY_SUITES, so a consumer tree skips it by name.
+  "scripts/cartridge_export.py"
+  "scripts/test_cartridge_export_lanes.sh"
+  "docs/cartridges/export/README.md"
+  "docs/cartridges/export/marketplace.json"
   # 2026-11-06 — the lane for validate.yml's shard-count step. It reads .github/workflows/validate.yml, which the
   #    package does not ship; selfcheck lists it in CHECKOUT_ONLY_SUITES, so a consumer tree skips it by name.
   "scripts/test_ci_validate_shard_count_lanes.sh"
