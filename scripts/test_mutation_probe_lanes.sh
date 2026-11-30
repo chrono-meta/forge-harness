@@ -51,6 +51,24 @@ print(len(fs), fs[0] if fs else "-")' "$1"; }
 # Which of the given backup keys already has a record. Z16 and Z17 share it; lane Z16k pins it.
 # `-L` too: the probe uses os.path.lexists, so a dangling symlink at a key makes it refuse.
 _stale_keys() { local _b; for _b in "$@"; do { [ -e "$_b" ] || [ -L "$_b" ]; } && echo "$_b"; done; return 0; }
+# Every backup name in the state dir BEFORE any lane of this run ran. This snapshot is the only thing
+# that separates «someone else's record» from «this suite's own residue»: at the key they look
+# identical, and without it the honest verdict for either has to be the pessimistic one.
+# 🟥 Measured 2026-11-30 (clean-room round 11, fresh container, three runs): ONE full run of this
+# suite leaves 2 backups behind, a later lane's fixture inherits the freed inode, and so the two-key
+# guards below refused a lane on EVERY run while saying «a previous run left it — empty it and
+# re-run» — false (this run left it) and useless (re-running reproduces it). This suite's own
+# residue is this suite's to clear; a record it did not create is never touched.
+_mp_names() { python3 -c '
+import os,sys
+try: print("\n".join(sorted(f for f in os.listdir(sys.argv[1]) if f.endswith(".backup"))))
+except OSError: pass' "$1"; }
+_MP_PRE=$(_mp_names "$_mp_dir")
+_mp_pre_has() { case $'\n'"${_MP_PRE:-}"$'\n' in *$'\n'"${1##*/}"$'\n'*) return 0;; esac; return 1; }
+_mp_origin() {
+  if _mp_pre_has "$1"; then echo "it was already there before this run — move it aside (never delete it) and re-run"
+  else echo "it appeared DURING this run: a lane of this suite left it behind, which is a bug in this suite and not a dirty /tmp"; fi
+}
 read -r _mp_n _mp_old < <(_mp_count "$_mp_dir")
 case "${_mp_n:-}" in
   ''|*[!0-9]*) echo "  ⚠️  PREFLIGHT UNMEASURED — could not count the backups in $_mp_dir (a broken reader is named, not read as «clean»)"
@@ -185,6 +203,54 @@ grep -q 'TIMEOUT  L2' <<<"$out" ; chk $? "R3 a hang is reported as TIMEOUT, its 
 echo "── S: in-place safety — each lane is a blocking repro from the 2026-10-07 blind review"
 bkpath() { python3 -c 'import hashlib,os,sys;print("/tmp/mutation_probe-%d/path-%s.backup"%(os.getuid(),hashlib.sha256(os.path.realpath(sys.argv[1]).encode()).hexdigest()[:16]))' "$1"; }
 ibkpath() { python3 -c 'import os,sys;st=os.stat(sys.argv[1]);print("/tmp/mutation_probe-%d/inode-%d-%d.backup"%(os.getuid(),st.st_dev,st.st_ino))' "$1"; }
+# Reap the keys of a subject THIS suite created — the rule S7-1 below already applies by hand
+# («this lane's own backups only — never a wildcard»). All three conditions are required:
+#   ① the key was not in the PREFLIGHT snapshot → it cannot be a record that predates this run
+#   ② the subject sits under this run's own fixture root → it cannot be another checkout's subject
+#   ③ the subject still exists → the inode key still resolves to it, so a reused inode cannot be ours
+# Any one unmet: leave the record alone and let the guard call its lane UNMEASURED.
+mp_reap() {
+  local _s="$1" _k _d _t
+  [ -f "$_s" ] || return 0
+  _d=$(cd "$(dirname "$_s")" 2>/dev/null && pwd -P) || return 0
+  _t=$(cd "$T" 2>/dev/null && pwd -P) || return 0
+  case "$_d/" in "$_t"/*) : ;; *) return 0 ;; esac
+  for _k in "$(bkpath "$_s")" "$(ibkpath "$_s")"; do
+    { [ -e "$_k" ] || [ -L "$_k" ]; } || continue
+    _mp_pre_has "$_k" && continue
+    rm -f "$_k"
+  done
+}
+# One pass: for every file still under this run's fixture root, is one of its two keys sitting in the
+# state dir? Hand each such subject to mp_reap, which re-checks all three conditions. A residue whose
+# subject is already gone is NOT reaped — that is the case where the inode may have been reused, so
+# the pessimistic reading is the right one, and POSTFLIGHT names it instead.
+mp_sweep() {
+  local _s
+  while IFS= read -r _s; do [ -n "$_s" ] && mp_reap "$_s"; done < <(python3 - "$T" "$_mp_dir" <<'MPSWEEP'
+import hashlib, os, sys
+root, sdir = sys.argv[1], sys.argv[2]
+try:
+    have = set(f for f in os.listdir(sdir) if f.endswith('.backup'))
+except OSError:
+    have = set()
+if have:
+    for dp, _dn, fn in os.walk(root):
+        for f in fn:
+            p = os.path.join(dp, f)
+            try:
+                st = os.lstat(p)
+            except OSError:
+                continue
+            if not os.path.isfile(p):
+                continue
+            k1 = 'path-%s.backup' % hashlib.sha256(os.path.realpath(p).encode()).hexdigest()[:16]
+            k2 = 'inode-%d-%d.backup' % (st.st_dev, st.st_ino)
+            if k1 in have or k2 in have:
+                print(p)
+MPSWEEP
+)
+}
 sha_of() { python3 -c 'import hashlib,sys;print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' "$1"; }
 procs_matching() {  # count live processes whose WHOLE cmdline is $1 — /proc, not pgrep (pgrep absent → vacuous);
   local n=0 c                # exact match, so the counter never counts itself (a substring grep did)
@@ -536,9 +602,10 @@ printf '#!/nonexistent/interp\nexit 0\n' > lane_z16.sh
 # Same two-key pre-check as Z17 below, for the same reason (see PREFLIGHT above): a backup already at
 # either key makes the probe refuse with rc 2 for a reason that is not «could not be started», and this
 # lane would print ❌ for a run that measured nothing. The record's existence decides — never the message.
+mp_sweep   # clear this run's OWN residue first — three conditions per key, proved, not assumed
 _z16stale=$(_stale_keys "$(bkpath z16.sh)" "$(ibkpath z16.sh)" | tail -n 1)
 if [ -n "$_z16stale" ]; then
-  echo "  ⚠️  Z16 UNMEASURED — a backup is already at $_z16stale; inode keys are reused, so this lane would be refused for a reason that is not its subject. Empty it and re-run."
+  echo "  ⚠️  Z16 UNMEASURED — a backup is already at $_z16stale: $(_mp_origin "$_z16stale"). inode keys are reused, so this lane would be refused for a reason that is not its subject."
   UNMEASURED=$((UNMEASURED+1))
 else
 out=$(python3 "$PROBE" z16.sh lane_z16.sh --timeout 30 2>&1); rc=$?
@@ -555,9 +622,10 @@ sed 's#age\.sh#z17.sh#' lane_strong.sh > lane_z17.sh   # v6 ran lane_strong here
 #    10-12 자 백업 inode-65024-1941405 이 10-19 의 z17 픽스처와 같은 이름이었다.
 #    ⇒ 실행 **전에** 두 키(path·inode)를 보고, 이미 있으면 UNMEASURED 로 센다(통과 아님 —
 #    스위트는 그래도 exit 1 이다). 메시지 문자열을 grep 하지 않고 기록의 존재만 본다.
+mp_sweep   # 이 런이 남긴 자기 것부터 치운다 — 키마다 세 조건을 다시 확인한다
 _z17stale=$(_stale_keys "$(bkpath z17.sh)" "$(ibkpath z17.sh)" | tail -n 1)
 if [ -n "$_z17stale" ]; then
-  echo "  ⚠️  Z17 UNMEASURED — 전역 상태 디렉터리에 남의 백업이 먼저 있다: $_z17stale (inode 재사용). 비우고 다시 돌려라"
+  echo "  ⚠️  Z17 UNMEASURED — 상태 디렉터리에 백업이 먼저 있다: $_z17stale — $(_mp_origin "$_z17stale") (inode 재사용)"
   UNMEASURED=$((UNMEASURED+1))
 else
   python3 "$PROBE" z17.sh lane_z17.sh --timeout 30 2>z17.err | head -c 1 >/dev/null; rc=${PIPESTATUS[0]}; [ "$rc" -eq 0 ] || { echo "  (Z17 rc=$rc)"; sed 's/^/    /' z17.err; }
@@ -578,6 +646,20 @@ else
   chk $_k_rc "Z16k2 an unreadable state dir (chmod 000) is not counted as 0 backups (got: ${_k_n:-empty})"
 fi
 chmod 700 locked
+# Z16k3~k5 — known pair for mp_reap (clean-room round 11, 2026-11-30): it clears THIS run's own key
+# and nothing else. Without k4 and k5 a reap is indistinguishable from «delete whatever is in the way».
+cp age.sh reapA.sh; : > "$(bkpath reapA.sh)"; : > "$(ibkpath reapA.sh)"
+mp_reap reapA.sh
+[ ! -e "$(bkpath reapA.sh)" ] && [ ! -e "$(ibkpath reapA.sh)" ] ; chk $? "Z16k3 mp_reap clears both keys of a subject this run created (the residue that made every run INCOMPLETE)"
+cp age.sh reapB.sh; _rbk=$(bkpath reapB.sh); : > "$_rbk"
+_MP_PRE_SAVE="$_MP_PRE"; _MP_PRE=$(printf '%s\n%s\n' "$_MP_PRE" "${_rbk##*/}")
+mp_reap reapB.sh
+[ -e "$_rbk" ] ; chk $? "Z16k4 known-NEGATIVE: a key already present at PREFLIGHT is not touched (it may be another checkout's only original)"
+_MP_PRE="$_MP_PRE_SAVE"; rm -f "$_rbk"
+_mpout=$(mktemp -d); cp age.sh "$_mpout/reapC.sh"; _rck=$(bkpath "$_mpout/reapC.sh"); : > "$_rck"
+mp_reap "$_mpout/reapC.sh"
+[ -e "$_rck" ] ; chk $? "Z16k5 known-NEGATIVE: a subject OUTSIDE this run's fixture root is never reaped (another checkout's subject)"
+rm -f "$_rck"; rm -rf "$_mpout"
 # Z18 — --json through a hard link to the subject
 cp age.sh z18.sh; ln -f z18.sh z18.json; h0=$(sha_of z18.sh)
 out=$(python3 "$PROBE" z18.sh lane_weak.sh --timeout 30 --json z18.json 2>&1); rc=$?
@@ -648,10 +730,11 @@ echo "── S7: v7 safety contract — each lane red on v6 (2026-10-08, from th
 # S7-1 — the lane swaps the subject for a symlink while a mutant is live → 3, and the link target is NOT written
 cp age.sh s71.sh; printf 'VICTIM\n' > victim71.txt
 bk71i=$(python3 -c 'import os,sys;s=os.stat(sys.argv[1]);print("/tmp/mutation_probe-%d/inode-%d-%d.backup"%(os.getuid(),s.st_dev,s.st_ino))' s71.sh)
+bk71p=$(bkpath s71.sh)   # captured BEFORE the run: the lane itself replaces s71.sh with a symlink, and bkpath resolves through it (round 11)
 printf '. ./s71.sh\nif grep -q -- "-gt" s71.sh; then rm -f s71.sh; ln -s victim71.txt s71.sh; fi\nis_adult 20 || exit 1\nexit 0\n' > lane_s71.sh
 out=$(python3 "$PROBE" s71.sh lane_s71.sh --timeout 30 2>&1); rc=$?
 [ "$rc" -eq 3 ] && grep -q 'RESTORE FAILED' <<<"$out" && [ "$(cat victim71.txt)" = "VICTIM" ] ; chk $? "S7-1 subject swapped for a symlink → RESTORE FAILED 3, the link target untouched (v6: rc 2 and the victim overwritten)"
-rm -f s71.sh "$(bkpath s71.sh)" "$bk71i" 2>/dev/null   # this lane's own backups only — never a wildcard (rev7 #12)
+rm -f s71.sh "$bk71p" "$bk71i" 2>/dev/null   # this lane's own backups only — never a wildcard (rev7 #12); both keys from BEFORE the swap
 
 # S7-2 — same bytes, new inode (cp+mv) while a mutant is live → 2, and the other hard link is restored
 cp age.sh s72.sh; ln -f s72.sh s72_alias.sh; h0=$(sha_of s72.sh)
@@ -927,6 +1010,19 @@ sed "s/^ARITH_ONLY = True/ARITH_ONLY = False/" "$PROBE" > noarith.py
 grep -q '^ARITH_ONLY = False' noarith.py ; chk $? "RV2-0 the redirect-guard neutering applied"
 out=$(python3 noarith.py neg.sh --list 2>&1)
 grep -q '\[>→>=\] cmd >= out.txt' <<<"$out" ; chk $? "RV2 without the (( )) restriction, \`cmd > out.txt\` becomes a mutant — C1 would turn red (the prototype's redirect bug, reproduced)"
+
+# POSTFLIGHT — clear this run's own residue (mp_sweep re-proves ownership key by key), then NAME
+# whatever appeared since PREFLIGHT and could not be proved ours. Never delete that: its subject is
+# already gone, so the inode it is keyed on may belong to someone else's file by now, and the record
+# may be another checkout's only original. A residue is UNMEASURED, not a pass — the next run in this
+# container gets refused on whichever fixture inherits that inode, which is how round 11 opened.
+mp_sweep
+_mp_post=$(_mp_names "$_mp_dir")
+_mp_left=$(comm -13 <(printf '%s\n' "$_MP_PRE" | sed '/^$/d' | sort -u) <(printf '%s\n' "$_mp_post" | sed '/^$/d' | sort -u))
+if [ -n "$_mp_left" ]; then
+  echo "  ⚠️  POSTFLIGHT UNMEASURED — $(printf '%s\n' "$_mp_left" | wc -l | tr -d ' ') backup(s) appeared in $_mp_dir during this run and could not be proved to belong to it: $(printf '%s ' $_mp_left)— move them aside (never delete them) before the next run."
+  UNMEASURED=$((UNMEASURED+1))
+fi
 
 echo ""
 if [ "$FAILED" -eq 0 ] && [ "$UNMEASURED" -gt 0 ]; then echo "INCOMPLETE  mutation probe: $PASS lanes passed, $UNMEASURED UNMEASURED — not a pass"; exit 1; fi
