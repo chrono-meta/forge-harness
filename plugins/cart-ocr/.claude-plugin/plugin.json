@@ -1,0 +1,1 @@
+{ "name": "cart-ocr", "version": "3.49.0", "description": "Cartridge, opt-in, 1 skill. Document OCR (scans, photos, screenshots; Korean + English; tables, receipts, forms) with machine checks: sum-row verification, a calibrated second engine (Apple Vision), look-alike flags, PDF text-layer vs OCR routing, typed per-field status" }

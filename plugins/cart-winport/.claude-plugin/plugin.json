@@ -1,0 +1,1 @@
+{ "name": "cart-winport", "version": "3.49.0", "description": "Cartridge, opt-in, 1 skill. Windows portability of Python scripts (build agents, Korean-Windows cp949): pinned machine paths and locale-codec I/O read from the code, plus a relocated run under the cp949 locale with the original folder unreadable" }
