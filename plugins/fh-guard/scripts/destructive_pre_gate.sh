@@ -51,6 +51,21 @@
 #   is server-side branch protection (pre-push header says the same). Static shell-string checks do
 #   not converge (FH measured 15 rounds on a sibling check), so review rounds here are capped at
 #   two. Lanes K1–K51 (input-from: IG1 KP-F v2 records, codex R1, Sonnet quench-challenger R1).
+#   2026-11-30 (ECC known pairs, 228 in range + 8 out of scope, replayed by fod-goal): other spellings of rows
+#   this guard already had — `branch -df` / `-d -f` / `-f -d` / `--delete -f`, `checkout -f|--force`,
+#   `switch -f|--force|--discard-changes`, `GIT`/`Git`/`RM` (APFS is case-insensitive, subcommands
+#   are not), `rm -rf ..` — and four new rows: `reflog expire|delete`, `gc --prune=now|all`, `git prune`,
+#   `update-ref -d` (dry runs `-n`/`--dry-run` stay clean). Residuals named, not closed:
+#   abbreviations of the new long options (`--discard`, `--forc`, `--del`), `-c gc.pruneExpire=now
+#   gc` (the `-c` value is consumed), `update-ref --stdin` delete lines, `git prune --expire=<old date>`
+#   (flagged anyway — fails closed), and `checkout -B` / `switch -C` / `branch -f` moving an
+#   existing branch (the branch reflog keeps the old tip — FoD's scope call, kept here).
+#   codex R1: a cluster with b/B/c/C before the f (`-bfeature`, `-cfix`) is a branch name, not
+#   force. Over-blocks kept, failing closed: `reflog expire --expire=never`, `prune --expire=never`,
+#   `-h`/`--help` on any of these rows, and a dry run whose ref holds `#` (`reflog expire
+#   refs/heads/topic#1 -n` — the `#` stop that keeps `git prune # --dry-run` flagged; codex R2).
+#   A case-folded `GIT` inside quoted text fires like any other mention-as-data (see PRECISION
+#   OVER RECALL).
 #   Unparseable/absent payload → silent exit 0 (an unparsed input is not a finding; block mode
 #   fails open on a dead python3 — same accepted residual as pipe_verdict_guard, the surface is
 #   the reversible Bash call, not the irreversible act itself).
@@ -174,6 +189,11 @@ fi
 JOINED="${CMD//\\$'\n'/}"
 FLAT=" $(printf '%s' "$JOINED" | tr -d '\r' | tr '\n' ';' | sed 's/;/; /g' \
   | sed -E 's/(\&\&|\|\||[|&()`])/ \1 /g' | tr -d '"'"'" | tr '\t' ' ' | tr -s ' ') "
+# Command word case (2026-11-30, ECC known pair R7): macOS's default APFS volume is
+# case-insensitive, so `GIT reset --hard`, `Git clean -fd` and `RM -rf /` run the real tools
+# (measured on git 2.50.1). Subcommands are NOT case-insensitive (`git RESET` → «cannot handle
+# RESET as a builtin»), so only the command word is folded.
+FLAT=$(printf '%s' "$FLAT" | sed -E 's#([ (/])[gG][iI][tT] #\1git #g; s#([ (/])[rR][mM] #\1rm #g')
 # Kept before git-option normalization: the normalizer below consumes `-c k=v`, which is exactly
 # where `git -c core.hooksPath=/dev/null push` hides the pre-push switch-off (block-only row).
 FLAT0="$FLAT"
@@ -198,6 +218,11 @@ FLAT=$(printf '%s' "$FLAT" | sed -E 's/git( +(-C +[^ ;]+|--git-dir[= ][^ ;]+|--w
 # neutralizes a real deletion (`--` itself is not matched by the option-token group, so
 # consumption stops there by construction).
 FLAT=$(printf '%s' "$FLAT" | sed -E 's/git clean( +--?[a-zA-Z][a-zA-Z=-]*)* +(-[a-zA-Z]*n[a-zA-Z]*|--dry-run)( +--?[a-zA-Z][a-zA-Z=-]*)*/git clean DRYRUN/g')
+# Same idea for `git reflog expire|delete` and `git prune` (2026-11-30, ECC known pairs L7/L8):
+# `-n`/`--dry-run` anywhere in the same statement (a ref like `HEAD@{1}` may sit before it) only
+# reports. The statement ends at `| ; & ( )` or a backtick, so a dry run never clears the next one,
+# and at `#`: `git prune # --dry-run` is a comment, the prune still runs (codex R1).
+FLAT=$(printf '%s' "$FLAT" | sed -E 's/git (reflog (expire|delete)|prune)(([^|;&()`#]* )?(-[a-zA-Z]*n[a-zA-Z]*|--dry-run)[ ;])/git \1_dryrun\3/g')
 
 # cwd-glob canonicalization: `././*` and friends collapse to `./*` so the rm row's target
 # alternation sees the canonical spelling (GPT-round; brace-expansion globs stay a residual).
@@ -231,10 +256,15 @@ PATTERNS=(
   '[ (/]git restore ([^|;&]* )?(--worktree|-[a-zA-Z]*W[a-zA-Z]*[ ;])@@git restore --worktree reverts working-tree changes'
   '[ (/]git restore ([^|;&]* )?\.\/? @@git restore . reverts every local modification'
   '[ (/]git push ([^|;&]* )?(--force(-with-lease(=[^ ;]+)?)?[ ;]|-[a-zA-Z]*f[a-zA-Z]*[ ;]|\+[^ ;]+[ ;])@@force push rewrites remote history — enumerate first'
-  '[ (/]git branch ([^|;&]* )?(-[a-zA-Z]*D[ ;]|--delete( [^|;&]*)? --force[ ;]|--force( [^|;&]*)? --delete[ ;])@@git branch -D force-deletes a branch without merge check'
+  '[ (/]git branch ([^|;&]* )?(-[a-zA-Z]*D[a-zA-Z]*[ ;]|-[a-zA-Z]*(d[a-zA-Z]*f|f[a-zA-Z]*d)[a-zA-Z]*[ ;]|(--delete|-[a-zA-Z]*d[a-zA-Z]*)( [^|;&]*)? (--force|-[a-zA-Z]*f[a-zA-Z]*)[ ;]|(--force|-[a-zA-Z]*f[a-zA-Z]*)( [^|;&]*)? (--delete|-[a-zA-Z]*d[a-zA-Z]*)[ ;])@@git branch -D (also -df, -d -f, --delete --force) force-deletes a branch without merge check'
+  '[ (/]git (checkout|switch) ([^|;&]* )?(--force|--discard-changes|-[ad-zAD-Z]*f[a-zA-Z]*)[ ;]@@git checkout/switch -f (--force, --discard-changes) throws away every local change'
   '[ (/]git stash (drop|clear)[ ;]@@git stash drop/clear permanently discards stashed work'
   '[ (/]git worktree remove ([^|;&]* )?(--force[ ;]|-[a-zA-Z]*f[a-zA-Z]*[ ;])@@git worktree remove --force discards a dirty worktree'
-  '[ (/]rm ([^|;&]* )?(--recursive|-[a-zA-Z]*[rR][a-zA-Z]*)[^|;&]* (/\*?|~/?|\.\/?\*?|\*)[ ;]@@rm -rf on root/home/cwd/glob deletes irreplaceably'
+  '[ (/]git reflog (expire|delete)[ ;]@@git reflog expire/delete removes the record that recovers lost commits'
+  '[ (/]git gc ([^|;&]* )?--prune=(now|all)[ ;]@@git gc --prune=now/all deletes unreachable commits at once, with no grace period'
+  '[ (/]git prune[ ;]@@git prune deletes unreachable objects at once (no grace period by default)'
+  '[ (/]git update-ref ([^|;&]* )?-d[ ;]@@git update-ref -d deletes a ref and its reflog'
+  '[ (/]rm ([^|;&]* )?(--recursive|-[a-zA-Z]*[rR][a-zA-Z]*)[^|;&]* (/\*?|~/?|\.\.?\/?\*?|\*)[ ;]@@rm -rf on root/home/cwd/parent/glob deletes irreplaceably'
   '[ (/]rm ([^|;&]* )?--no-preserve-root@@rm --no-preserve-root is never routine'
 )
 
