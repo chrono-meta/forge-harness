@@ -503,6 +503,24 @@ if [ "${FH_CHANGED:-0}" -gt 0 ]; then
   fi
 fi
 
+# ②-retro (RECORD-ONLY, 2026-11-30). close_retro granted ⇒ Step 0-d is owed at every close, assets
+# changed or not. Measured: a blind Sonnet close read ② and never opened the profile, so the retro
+# was skipped as «no FH assets changed». This line names the obligation and the age of the last
+# retro signal; it never sets FAIL. A retro signal dated today discharges it. It checks the record's
+# shape (retro: line + filled 정정/반복), not whether reflecting happened.
+# The checker is resolved next to THIS script (the target repo may be a checkout without it).
+if _RS="$(bash "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/retro_age_check.sh" --status --meta "$FH/tracks/_meta" 2>/dev/null)"; then
+  case "$_RS" in
+    '') : ;;   # not granted, declined, or no profile — nothing owed
+    'days=0 '*) echo "✅ ②-retro close_retro granted — today's retro signal is present (${_RS#days=0 })" ;;
+    days=none*) echo "ⓘ ②-retro close_retro granted and no countable retro signal exists — write the retro signal now (harvest-loop Step 0-d); the grant is already recorded, do not ask again (record only)" ;;
+    days=*) _rd="${_RS%% *}"; echo "ⓘ ②-retro close_retro granted — last retro signal ${_rd#days=} day(s) ago (${_RS#* }); write the retro signal now (harvest-loop Step 0-d) — the grant is already recorded, do not ask again; no FH asset change only skips the rest of harvest-loop (record only)" ;;
+    *) echo "ⓘ ②-retro $_RS" ;;   # the checker's own UNMEASURED line
+  esac
+else
+  echo "ⓘ ②-retro retro_age_check.sh failed — retro status UNMEASURED (not «nothing owed»)"
+fi
+
 # ④-log real-time completion log — required whenever any commit landed today.
 # NAMING: this block does NOT implement CLAUDE.md's ④ (memory hygiene). It implements the
 # "Real-time completion tracking" paragraph that sits above the chain. Labelling it ④ meant a green
