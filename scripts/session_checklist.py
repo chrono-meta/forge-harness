@@ -653,7 +653,10 @@ def do_extract(transcript_path, out_path, utterances_path=None):
     # tells the session to re-extract into the SAME file; a plain overwrite erased 259 filled rows' 상태/증거).
     # Carry the four judgement cells forward by (시각, 발화) — both are generated deterministically — and keep
     # any filled row that no longer matches in a section at the end: dropped judgements are named, never lost.
-    if out_path and os.path.exists(out_path):
+    # A session that crosses midnight gets a NEW dated file (the hook and session_close_check name it by today's date), so
+    # carry_forward also reads the same session's earlier-dated sheets — before 2026-12-01 it read only this file, and a
+    # session running 11-14 → 12-01 came back with 92 of 2081 rows judged (11-28 had 1815).
+    if out_path:
         lines_out = carry_forward(lines_out, out_path)
 
     content = "\n".join(lines_out) + "\n"
@@ -702,7 +705,10 @@ _GENERATED_LINE_RES = tuple(re.compile(p) for p in (
     r"^🪝 훅 기록 중 다른 세션 메시지 \d+건은 운영자 발화가 아니라 표에서 뺐다$",
     r"^↩️ 이전 결과서에서 판정 \d+줄 이어받음 · 못 맞춘 판정 \d+줄은 맨 아래 «이전 결과서에서 이어받지 못한 판정»에 보존"
     r"( · 표 밖 줄 \d+줄은 맨 아래 «이전 결과서의 표 밖 내용»에 보존)?$",
+    r"^↩️ 같은 세션 앞 날짜 결과서 \d+개를 읽음 · 판정이 그 결과서와 같은 줄 \d+줄 \(같은 시각 · 같은 발화 · 같은 순번, 새 날짜 결과서가 우선\)$",
 ))
+# the dated name the hook and session_close_check give a sheet: session_checklist_<YYYY-MM-DD>_<session id, 8 chars>.md
+_SHEET_NAME_RE = re.compile(r"^session_checklist_(\d{4}-\d{2}-\d{2})_([0-9A-Za-z]{8})\.md$")
 _GENERATED_ROW_ID_RE = re.compile(r"^(\d+|H\d+|S\d+)$")   # the «#» ids do_extract writes: 7 · H2 · S1
 _GENERATED_HEADER = "| # | 시각 | 발화(요지) | 상태 | 증거 | 사유 / 남은 것 | 제안(이번 세션 vs 이월) |"
 _GENERATED_SEPARATOR = "|---|---|---|---|---|---|---|"
@@ -781,39 +787,136 @@ def _unconsumed(old, lines_out):
     return kept
 
 
+def _read_sheet(path):
+    with open(path, "r", encoding="utf-8", errors="replace") as f:
+        text = f.read()
+    return (text[1:] if text.startswith("\ufeff") else text).split("\n")   # a BOM (Notepad) broke every ^-anchored match
+
+
+def _earlier_sheets(out_path):
+    """the same session's sheets dated BEFORE out_path's date, newest first. Only the dated name counts: a later date,
+    another session id, or a name that does not have the dated shape is never read (and out_path without that shape
+    reads no other sheet at all)."""
+    m = _SHEET_NAME_RE.match(os.path.basename(out_path))
+    if not m:
+        return []
+    d = os.path.dirname(out_path) or "."
+    try:
+        names = os.listdir(d)
+    except OSError:
+        return []
+    found = []
+    for n in names:
+        k = _SHEET_NAME_RE.match(n)
+        if k and k.group(2) == m.group(2) and k.group(1) < m.group(1):
+            found.append((k.group(1), os.path.join(d, n)))
+    return [p for _, p in sorted(found, reverse=True)]
+
+
+def _earlier_judgments(out_path):
+    """(시각, 발화) → list by occurrence: element i is the judgment cells of the i-th row with that key, taken from the
+    newest earlier sheet that judges THAT occurrence (None when no earlier sheet does). Position matters because the
+    same minute and the same words can repeat; a list per key let a newer sheet's partial list hide an older sheet's
+    judgment of a later occurrence, and let a filled first occurrence shift the next one (codex R1, 2026-12-01).
+    Only the main table's generated rows count (ids 7 · H2 · S1, outside fences, above the carry/kept sections);
+    a sheet that cannot be read is skipped."""
+    best = {}
+    for p in _earlier_sheets(out_path):
+        try:
+            old = _read_sheet(p)
+        except OSError:
+            continue
+        fenced, mine = _fenced(old), {}
+        for i, l in enumerate(old):
+            if l.startswith(CARRY_HEADING) or l.startswith(KEEP_HEADING):
+                break
+            if i in fenced:
+                continue
+            c = _cells(l)
+            if not c or _carry_skip(c) or not _GENERATED_ROW_ID_RE.match(c[0]):
+                continue
+            mine.setdefault((c[1], c[2]), []).append(c[3:] if any(c[3:]) else None)
+        for k, v in mine.items():                      # newest first: a newer sheet's judgment of an occurrence wins
+            cur = best.setdefault(k, [])
+            for n, cells in enumerate(v):
+                if n >= len(cur):
+                    cur.append(cells)
+                elif cur[n] is None:
+                    cur[n] = cells
+    return best
+
+
 def carry_forward(lines_out, out_path):
     try:
-        with open(out_path, "r", encoding="utf-8", errors="replace") as f:
-            text = f.read()
+        old = _read_sheet(out_path)
     except OSError:
-        return lines_out
-    old = (text[1:] if text.startswith("\ufeff") else text).split("\n")   # a BOM (Notepad) broke every ^-anchored match
-    prev, orphans_prev = {}, []
-    in_orphans = False
+        old = []                                       # a new day's sheet: only the earlier sheets can carry
+    prev, pos, orphans_prev = {}, {}, []
+    in_orphans = in_table = past_table = False
     fenced = _fenced(old)
     for i, l in enumerate(old):
         if i in fenced:
             continue                                   # a person's code block: kept verbatim by _unconsumed
         if l.startswith(CARRY_HEADING):
-            in_orphans = True; continue
+            in_orphans = True; in_table = False; past_table = True; continue
+        if l.startswith(KEEP_HEADING):
+            in_table = False; past_table = True; continue
+        if l == _GENERATED_HEADER and not past_table:
+            in_table = True
         c = _cells(l)
         # «-» alone is how an orphan row is written (below) — not a separator. Reading it as one dropped every orphan
         # judgment on the SECOND re-extract (found 2026-11-15 by the idempotency lane L55; origin/main reproduces it).
         if not c or _carry_skip(c):
             continue
+        if in_table and _GENERATED_ROW_ID_RE.match(c[0]):
+            # extract's own row: remember its judgment BY OCCURRENCE (None when empty), so a repeated key (same minute,
+            # same words) whose first occurrence is empty does not hand the second's judgment to the first (codex R2,
+            # 2026-12-01 — with the cross-day pass that shift also duplicated the judgment).
+            pos.setdefault((c[1], c[2]), []).append(c[3:] if any(c[3:]) else None)
+            continue
         if not any(c[3:]):
             continue                                   # an empty row has nothing to carry
         if in_orphans:
             orphans_prev.append(l); continue           # earlier orphans stay orphans unless they match below
-        prev.setdefault((c[1], c[2]), []).append(c[3:])   # a LIST per key: repeated rows (same minute, same words) keep each judgment, in order
-    used, out = 0, []
+        prev.setdefault((c[1], c[2]), []).append(c[3:])   # other judged rows: a queue per key, in order
+    used, out, seen = 0, [], {}
     for l in lines_out:
         c = _cells(l)
         key = (c[1], c[2]) if c else None
-        if c and prev.get(key) and not any(c[3:]):
-            out.append("| %s | %s | %s | %s | %s | %s | %s |" % tuple(c[:3] + prev[key].pop(0)))
-            used += 1; continue
+        if c and not _carry_skip(c) and _GENERATED_ROW_ID_RE.match(c[0]) and not any(c[3:]):
+            n = seen.get(key, 0); seen[key] = n + 1
+            mine = pos.get(key, [])
+            if n < len(mine) and mine[n] is not None:
+                out.append("| %s | %s | %s | %s | %s | %s | %s |" % tuple(c[:3] + mine[n]))
+                mine[n] = None; used += 1; continue
+            if prev.get(key):
+                out.append("| %s | %s | %s | %s | %s | %s | %s |" % tuple(c[:3] + prev[key].pop(0)))
+                used += 1; continue
         out.append(l)
+    for k, mine in pos.items():                        # a judged occurrence this run no longer writes stays visible
+        for v in mine:
+            if v is not None:
+                prev.setdefault(k, []).append(v)
+    # Rows still empty: fill from the same session's earlier-dated sheets, occurrence by occurrence. They only fill a
+    # matching row — an earlier sheet's unmatched rows are not orphaned here (they stay in that day's file).
+    earlier, from_earlier, same_as_earlier = _earlier_judgments(out_path), 0, 0
+    if earlier:
+        filled, seen = [], {}
+        for l in out:
+            c = _cells(l)
+            if not c or _carry_skip(c) or not _GENERATED_ROW_ID_RE.match(c[0]):
+                filled.append(l); continue
+            key = (c[1], c[2]); n = seen.get(key, 0); seen[key] = n + 1
+            cand = earlier.get(key, [])
+            cells = cand[n] if n < len(cand) else None
+            if cells is not None and not any(c[3:]):
+                filled.append("| %s | %s | %s | %s | %s | %s | %s |" % tuple(c[:3] + cells))
+                from_earlier += 1; same_as_earlier += 1; continue
+            if cells is not None and c[3:] == cells:
+                same_as_earlier += 1
+            filled.append(l)
+        out = filled
+    used += from_earlier                               # an earlier day's sheet is a previous result sheet too
     orphans = ["| %s | %s | %s | %s | %s | %s | %s |" % ((("-",) + k + tuple(v))) for k, vs in prev.items() for v in vs]
     orphans += orphans_prev
     kept = _unconsumed(old, lines_out)
@@ -822,6 +925,11 @@ def carry_forward(lines_out, out_path):
         if kept:
             msg += " · 표 밖 줄 %d줄은 맨 아래 «이전 결과서의 표 밖 내용»에 보존" % sum(1 for l in kept if l)
         out.insert(4, msg)
+    if same_as_earlier:
+        # a STATE count (rows whose judgment equals the earlier sheets'), not an action count, so the first run and an
+        # unchanged re-run print the same line (codex R1: the action count made them differ)
+        out.insert(4, "↩️ 같은 세션 앞 날짜 결과서 %d개를 읽음 · 판정이 그 결과서와 같은 줄 %d줄 (같은 시각 · 같은 발화 · 같은 순번, 새 날짜 결과서가 우선)"
+                   % (len(_earlier_sheets(out_path)), same_as_earlier))
     if orphans:
         out += ["", CARRY_HEADING, "", "| # | 시각 | 발화(요지) | 상태 | 증거 | 사유 / 남은 것 | 제안(이번 세션 vs 이월) |",
                 "|---|---|---|---|---|---|---|"] + orphans
