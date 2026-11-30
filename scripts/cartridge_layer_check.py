@@ -89,6 +89,13 @@ class Res:
         return 1 if "FAIL" in st else (2 if "UNMEASURED" in st else 0)
 
 
+def first_json(out, opener):
+    """The first JSON value in a command's output, starting at its first `opener`. run() joins stdout and stderr,
+    and npm writes notices to stderr after its JSON (seen on CI: «Extra data»), so trailing text is ignored.
+    A missing or broken value still raises ValueError, which the callers turn into UNMEASURED."""
+    return json.JSONDecoder().raw_decode(out, out.index(opener))[0]
+
+
 def run(cmd, cwd, timeout=600, env=None):
     try:
         p = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, timeout=timeout, env=env or clean_env(),
@@ -218,7 +225,7 @@ def cl3(root, files, carts, r):
         rc, out = run([sys.executable, "-B", os.path.join(root, "scripts", "cartridge_admit.py"),
                        os.path.join(root, "plugins", c), "--json"], root)
         try:
-            d = json.loads(out[out.index("{"):])
+            d = first_json(out, "{")
         except ValueError:
             bad.append("%s: admit output unreadable (rc=%s)" % (c, rc)); continue
         if rc != 0 or d.get("verdict") != "ADMIT":
@@ -330,7 +337,7 @@ def cl5(root, files, carts, r):
         try:
             if rc != 0:
                 raise ValueError("rc=%s" % rc)
-            entries = json.loads(out[out.index("["):])[0]["files"]
+            entries = first_json(out, "[")[0]["files"]
             packed = [e["path"] for e in entries if in_layer(e["path"])]
             if packed:
                 bad.append("npm pack would ship %d cartridge file(s), e.g. %s" % (len(packed), packed[0]))

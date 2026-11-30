@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Lanes for scripts/cartridge_layer_check.py — the cartridge layer stays pluggable, removable and unable to weaken the
 # core floor (fh_module_contract.md §1).
-#   L0  the real tree: every check CL1–CL6 PASSes (the known positive)
+#   L0  the real tree: every check CL1–CL6 PASSes (the known positive); the JSON reader ignores trailing stderr
 #   CL7 planted negatives, each in its own temporary copy of the tracked tree, each refused by the check named for it,
 #       with the reason the lane expects (a FAIL for another reason does not count):
 #       N1  CL1  a manifest that adds approval below the floor (auto)
@@ -50,6 +50,22 @@ o="$("$PY" -B "$CHK" --root "$ROOT" --only CL5 --probe CL5 2>&1)"; r=$?
 if [ "$r" = 2 ] && printf '%s' "$o" | grep -q "REFUSED --probe"; then ok "probe refused on the real tree"; else bad "probe on the real tree: rc=$r" "$o"; fi
 o="$("$PY" -B "$CHK" --root "$ROOT" --only "," 2>&1)"; r=$?
 if [ "$r" = 2 ]; then ok "empty --only is UNMEASURED (rc=2), not PASS"; else bad "empty --only: rc=$r" "$o"; fi
+# npm on CI writes notices to stderr after its JSON, and run() joins the two streams (CI «Extra data», 2026-11-30):
+# the parser must read the first JSON value and ignore the rest, and still refuse output with no value or a cut one.
+o="$("$PY" -B - "$CHK" <<'PYEOF' 2>&1
+import importlib.util, sys
+spec = importlib.util.spec_from_file_location("clc", sys.argv[1]); m = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(m)
+assert m.first_json('[{"files": [{"path": "a"}]}]\nnpm notice [1]\n{"y": 2}', "[")[0]["files"] == [{"path": "a"}]
+for bad in ("npm ERR! no json", '[{"files": ['):
+    try:
+        m.first_json(bad, "[")
+    except ValueError:
+        continue
+    raise SystemExit("accepted %r" % bad)
+PYEOF
+)"; r=$?
+if [ "$r" = 0 ]; then ok "JSON parse ignores trailing stderr, refuses missing or cut JSON"; else bad "first_json: rc=$r" "$o"; fi
 
 # ── base copy of the tracked tree (files and symlinks as tracked) ───────────────────────────────────
 BASE="$T/base"; mkdir -p "$BASE"
