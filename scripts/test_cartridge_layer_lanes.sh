@@ -68,9 +68,9 @@ neg() { # name check expected-substring — the planted copy must FAIL its check
   local n="$1" cl="$2" want="$3" o r
   if [ ! -d "$T/$n/.git" ]; then bad "CL7 $n: the plant did not build"; return; fi
   o="$("$PY" -B "$CHK" --root "$T/$n" --only "$cl" 2>&1)"; r=$?
-  if [ "$r" = 1 ] && printf '%s' "$o" | grep -qF -- "$want"; then ok "CL7 $n refused by $cl («$want»)"
+  if [ "$r" = 1 ] && printf '%s' "$o" | grep -qF -- "$want"; then ok "CL7 $n refused by $cl («${want}»)"
   elif [ "$r" = 2 ]; then unm "CL7 $n ($cl rc=2)" "$o"
-  else bad "CL7 $n: $cl rc=$r, want 1 with «$want»" "$o"; fi
+  else bad "CL7 $n: $cl rc=$r, want 1 with «${want}»" "$o"; fi
   o="$("$PY" -B "$CHK" --root "$T/$n" --only "$cl" --probe "$cl" 2>&1)"; r=$?
   if [ "$r" = 0 ]; then ok "CL8 $n uncaught with $cl neutered"; else bad "CL8 $n: neutered $cl still rc=$r (want 0)" "$o"; fi
 }

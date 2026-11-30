@@ -1,1 +1,12 @@
-{ "name": "cart-benchcheck", "version": "3.49.0", "description": "Cartridge, opt-in, 1 skill. Before/after benchmark claims decided by a script (Mann-Whitney U, IQR outliers, ~ for no change); prose only from the verdict" }
+{
+  "name": "cart-benchcheck",
+  "version": "3.49.0",
+  "engines": {
+    "claudeCode": ">=1.0.0"
+  },
+  "author": {
+    "name": "chrono-meta",
+    "email": "chrono-meta@users.noreply.github.com"
+  },
+  "description": "Cartridge, opt-in, 1 skill. Before/after benchmark claims decided by a script (Mann-Whitney U, IQR outliers, ~ for no change); prose only from the verdict"
+}

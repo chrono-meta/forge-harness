@@ -61,7 +61,7 @@ PULLOUT_CHECKS = [
     ["bash", "scripts/test_agent_tools_pin_lanes.sh"],
     ["bash", "scripts/count_check.sh"],
 ]
-PLUGIN_JSON_KEYS = {"name", "version", "description", "author", "homepage", "repository", "license", "keywords"}
+PLUGIN_JSON_KEYS = {"name", "version", "description", "author", "engines", "homepage", "repository", "license", "keywords"}
 EXEMPT = {".claude-plugin/marketplace.json"}
 ALL = ["CL1", "CL2", "CL3", "CL4", "CL5", "CL6"]
 PROBE = None
