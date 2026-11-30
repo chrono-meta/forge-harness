@@ -38,6 +38,30 @@
       "version": "3.49.0",
       "description": "fh-guard — installable, character-free FH gate. One PreToolUse(Bash) hook runs a byte-identical copy of FH's destructive-op gate on every Bash call in any repo: in bypassPermissions and auto mode it blocks force pushes, remote deletes, local destroyers and the agent switching the next layer off (--no-verify, core.hooksPath, an in-command override), and tells the agent to ask you; in other modes it warns. A hook that cannot start or times out blocks the call (onFailure: block); a missing python3 is reported at session start. 0 skills, 0 agents, no network; the only write is one line in the session env file, when Claude Code provides it, so Bash calls and their children stop inheriting the session's message channel (macOS/Linux; not Windows). Needs bash + python3 (Windows: Git for Windows).",
       "source": "./plugins/fh-guard"
+    },
+    {
+      "name": "cart-ocr",
+      "version": "3.49.0",
+      "description": "Cartridge, opt-in (install only if you need it), 1 skill. Document OCR with machine checks — sum row, calibrated Apple Vision cross-read, look-alike flags, per-field status",
+      "source": "./plugins/cart-ocr"
+    },
+    {
+      "name": "cart-serialcanon",
+      "version": "3.49.0",
+      "description": "Cartridge, opt-in (install only if you need it), 3 skills. Serial fiction kept consistent with a typed canon — open decisions with deadlines, foreshadowing ledger, schema-driven floor checker",
+      "source": "./plugins/cart-serialcanon"
+    },
+    {
+      "name": "cart-benchcheck",
+      "version": "3.49.0",
+      "description": "Cartridge, opt-in (install only if you need it), 1 skill. Before/after benchmark claims decided by a statistics script — Mann-Whitney U, ~ for no change",
+      "source": "./plugins/cart-benchcheck"
+    },
+    {
+      "name": "cart-winport",
+      "version": "3.49.0",
+      "description": "Cartridge, opt-in (install only if you need it), 1 skill. Windows portability of Python scripts — pinned machine paths and locale-codec I/O, plus a relocated run under the cp949 locale",
+      "source": "./plugins/cart-winport"
     }
   ]
 }

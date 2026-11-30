@@ -1,0 +1,12 @@
+{
+  "name": "cart-winport",
+  "version": "3.49.0",
+  "engines": {
+    "claudeCode": ">=1.0.0"
+  },
+  "author": {
+    "name": "chrono-meta",
+    "email": "chrono-meta@users.noreply.github.com"
+  },
+  "description": "Cartridge, opt-in, 1 skill. Windows portability of Python scripts (build agents, Korean-Windows cp949): pinned machine paths and locale-codec I/O read from the code, plus a relocated run under the cp949 locale with the original folder unreadable"
+}

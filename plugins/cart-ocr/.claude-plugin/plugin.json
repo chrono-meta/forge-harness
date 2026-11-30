@@ -1,0 +1,12 @@
+{
+  "name": "cart-ocr",
+  "version": "3.49.0",
+  "engines": {
+    "claudeCode": ">=1.0.0"
+  },
+  "author": {
+    "name": "chrono-meta",
+    "email": "chrono-meta@users.noreply.github.com"
+  },
+  "description": "Cartridge, opt-in, 1 skill. Document OCR (scans, photos, screenshots; Korean + English; tables, receipts, forms) with machine checks: sum-row verification, a calibrated second engine (Apple Vision), look-alike flags, PDF text-layer vs OCR routing, typed per-field status"
+}
