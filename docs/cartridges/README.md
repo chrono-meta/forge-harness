@@ -28,10 +28,13 @@ claude plugin install cart-benchcheck@forge-harness
 ```
 
 Each skill describes when it applies, so after installing you ask in plain words («is it faster now?», «will this run on
-our Windows build agents?»). Each plugin's README has its lanes (self-tests) and its named residuals.
+our Windows build agents?»). Each plugin's README has its lanes (self-tests) and says what it leaves unchecked.
 
 The npm package (`@chrono-meta/fh-gate`) does not contain the cartridges. They install from this repository through the
 marketplace, and their versions move with forge-harness's version.
+
+[chrono-meta/fh-cartridges](https://github.com/chrono-meta/fh-cartridges) holds the cartridges alone, as a copy
+generated from these folders ([EXPORT.md](EXPORT.md)).
 
 ## Requirements
 
