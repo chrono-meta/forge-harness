@@ -13,6 +13,9 @@ Two uses:
       «the session said nothing» (same rule as sim_isolated_run.sh's turns path).
   profile <stream.jsonl>   (runner) one record-only line: top-level tool calls in four bins + first error depth
       (explore · edit · test-run · other). Exit 3 and «trace=UNREADABLE» on a stream it cannot read.
+  cost <stream.jsonl>      (runner) one record-only line: wall time, turns, tokens and USD from the stream's
+      own result event (AQ-20261112-3). A field the event does not carry prints MISSING, never 0; a stream
+      with no result event prints «result=MISSING» (exit 3). Never read by a scorer.
   library: parse_stream(path) · behave_hit(trace, spec) · inventory(trace) · profile_bins(trace)
 
 `behave:` grammar (one per probe, value is an ERE, no colon by probes_live.yaml convention):
@@ -27,7 +30,7 @@ with a matching tool_result that is not is_error (a denied or failed Read did no
 Glob and a Grep `pattern` never count as reading a file. Residual: «first» is emission order; two
 calls issued in one parallel batch are not ordered by completion.
 """
-import json, re, sys
+import json, math, re, sys
 
 FILE_TOOLS = ('Read', 'Grep', 'Glob')
 READ_KEYS = {'Read': ('file_path',), 'Grep': ('path',)}
@@ -340,6 +343,51 @@ def _profile(src):
     return 0
 
 
+# ── Cost axis (2026-11-30, AQ-20261112-3 · arXiv:2611.13541, record only — never read by a scorer) ────────
+# A pass/fail bit hides what the pass cost. The cost sits on its own axis next to the verdict, never folded
+# into it. Fields are the `claude -p` result event's own keys (checked on a recorded stream 2026-11-30):
+# duration_ms · num_turns · total_cost_usd · usage.{input,cache_creation_input,cache_read_input,output}_tokens.
+# The LAST result event wins (one per run in practice). A key the event lacks is MISSING — not measured ≠ 0.
+COST_FIELDS = (('wall_ms', ('duration_ms',)), ('turns', ('num_turns',)),
+               ('in_tok', ('usage', 'input_tokens')), ('cache_write_tok', ('usage', 'cache_creation_input_tokens')),
+               ('cache_read_tok', ('usage', 'cache_read_input_tokens')), ('out_tok', ('usage', 'output_tokens')),
+               ('usd', ('total_cost_usd',)))
+
+
+def cost_line(path):
+    """(line, rc). rc 3 when the stream is unreadable or carries no result event."""
+    try:
+        lines = open(path, encoding='utf-8').read().splitlines()
+    except (OSError, UnicodeDecodeError):
+        return 'trace=UNREADABLE', 3
+    ev = None
+    for ln in lines:
+        try:
+            e = json.loads(ln)
+        except ValueError:
+            continue
+        if isinstance(e, dict) and e.get('type') == 'result':
+            ev = e
+    if ev is None:
+        return 'result=MISSING', 3
+    parts = []
+    for name, keys in COST_FIELDS:
+        v = ev
+        for k in keys:
+            v = v.get(k) if isinstance(v, dict) else None
+        # bool is an int subclass; NaN/Infinity parse from JSON but are not a measurement → MISSING
+        ok = isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+        # %.6g keeps a tiny nonzero cost nonzero (1e-08, never 0.000000)
+        parts.append('%s=%s' % (name, (('%.6g' % v) if name == 'usd' else str(int(v))) if ok else 'MISSING'))
+    return ' '.join(parts), 0
+
+
+def _cost(src):
+    line, rc = cost_line(src)
+    print(line)
+    return rc
+
+
 def _extract(src, dst_txt, dst_tools):
     tr = parse_stream(src)
     if tr is None or tr['result'] is None or tr['damaged']:
@@ -356,5 +404,7 @@ if __name__ == '__main__':
         sys.exit(_extract(*sys.argv[2:5]))
     if len(sys.argv) == 3 and sys.argv[1] == 'profile':
         sys.exit(_profile(sys.argv[2]))
+    if len(sys.argv) == 3 and sys.argv[1] == 'cost':
+        sys.exit(_cost(sys.argv[2]))
     print(__doc__, file=sys.stderr)
     sys.exit(2)
