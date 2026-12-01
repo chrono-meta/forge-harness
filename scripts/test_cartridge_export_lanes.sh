@@ -32,7 +32,7 @@
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="${CARTRIDGE_EXPORT_ROOT:-$(cd "$HERE/.." && pwd)}"
-PY="${PYTHON:-python3}"
+PY=python3
 EXP="$HERE/cartridge_export.py"
 command -v git >/dev/null 2>&1 && command -v "$PY" >/dev/null 2>&1 || { echo "NOT EXERCISED: git or python3 missing (exit 2, not a pass)"; exit 2; }
 pass=0; fail=0
@@ -52,8 +52,8 @@ for f in docs/cartridges/export/README.md docs/cartridges/export/marketplace.jso
 done
 ( cd "$T/fh" && G init -q && G add -A && G commit -qm sources ) || { echo "NOT EXERCISED: scratch FH repo (exit 2)"; exit 2; }
 
-build(){ "$PY" -B "$EXP" build --root "$1" --out "$2" 2>&1; }
-verify(){ "$PY" -B "$EXP" verify --root "$1" --tree "$2" 2>&1; }
+build(){ python3 -B "$EXP" build --root "$1" --out "$2" 2>&1; }
+verify(){ python3 -B "$EXP" verify --root "$1" --tree "$2" 2>&1; }
 mkpub(){  # $1 = build folder → a committed public repo at $2
   cp -Rp "$1" "$2" && ( cd "$2" && G init -q && G add -A && G commit -qm generated )
 }
@@ -208,7 +208,7 @@ o="$(verify "$T/fh" "$T/b2")"; r=$?
 
 o="$(build "$T/fh" "$T/pub/.git/export")"; r=$?
 [ "$r" -eq 1 ] && grep -q "inside a git checkout" <<< "$o" && [ ! -e "$T/pub/.git/export" ] && ok "R2c build into a missing folder inside a clone's .git → refused, nothing written" || bad "R2c — rc $r" "$o"
-o="$(GIT_DIR="$T/fh/.git" GIT_WORK_TREE="$T/fh" "$PY" -B "$EXP" verify --root "$T/fh" --tree "$T/pub" 2>&1)"; r=$?
+o="$(GIT_DIR="$T/fh/.git" GIT_WORK_TREE="$T/fh" python3 -B "$EXP" verify --root "$T/fh" --tree "$T/pub" 2>&1)"; r=$?
 [ "$r" -eq 0 ] && grep -qx SAME <<< "$o" && ok "R5 verify with an inherited GIT_DIR still compares FH with the public tree → SAME" || bad "R5 — rc $r" "$o"
 
 echo "cartridge-export lanes: $pass passed, $fail failed"
