@@ -453,6 +453,16 @@ $out2"
 self_test() {
   local d rc fails=0 pass=0
   d=$(mktemp -d)
+  # The probe compares the top-level listing of $HOME before and after each run, and any
+  # change there is a VIOLATION. A real $HOME also gains entries from other processes
+  # (shells, editors, a parallel selfcheck shard), so with the real $HOME a lane that
+  # expects «no violation» failed at random — a different lane each run (AQ-20261119-12;
+  # reproduced 2026-11-29: a file added to $HOME every 0.5s failed 2, 5 and 6 lanes over
+  # three runs, a quiet $HOME failed 0). The lanes run against a private $HOME instead.
+  # Child probes ("$0" …) inherit it. The live probe still watches the real $HOME.
+  local _real_home="$HOME" _st_home
+  _st_home=$(mktemp -d) || { echo "❌ self-test: private HOME not created"; return 1; }
+  HOME="$_st_home"
 
   # ── known-negative: 진짜 read-only 인 capability ──────────────────────────
   cat > "$d/ro.cap" <<EOF
@@ -1012,6 +1022,7 @@ EOF
   fi
 
   rm -rf "$d"
+  HOME="$_real_home"; rm -rf "$_st_home"
   echo "── capability_effect_probe lanes: $pass PASS / $fails FAIL ──"
   [ "$fails" = "0" ]
 }
