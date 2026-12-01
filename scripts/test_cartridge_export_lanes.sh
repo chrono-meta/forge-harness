@@ -77,7 +77,7 @@ PY
 out="$(build "$T/fh" "$T/b2")"; rc=$?
 manifest "$T/b1" > "$T/m1"; manifest "$T/b2" > "$T/m2"
 if [ "$rc" -eq 0 ] && [ -s "$T/m1" ] && cmp -s "$T/m1" "$T/m2"; then ok "L0 a second build exits 0 and matches in every path, byte and mode"
-else bad "L0 second build — rc $rc" "$(diff "$T/m1" "$T/m2" | head -5)"; fi
+else bad "L0 second build — rc $rc" "$(diff "$T/m1" "$T/m2")"; fi
 mkpub "$T/b1" "$T/pub" || { echo "NOT EXERCISED: scratch public repo (exit 2)"; exit 2; }
 out="$(verify "$T/fh" "$T/pub")"; rc=$?
 if [ "$rc" -eq 0 ] && grep -qx SAME <<< "$out"; then ok "L0 verify of the fresh build: SAME"; else bad "L0 verify of the fresh build — rc $rc" "$out"; fi
@@ -121,8 +121,8 @@ pubcase(){  # $1 label  $2 expected row (fixed string)  $3 commit? (1/0)  $4 she
   elif [ "$r" -eq 1 ] && grep -qF -- "$2" <<< "$o"; then ok "$1 → DIFFERS [$2]"
   else bad "$1 — rc $r, expected DIFFERS with [$2]" "$o"; fi
 }
-one_py="$(cd "$T/b1" && find plugins -path '*/scripts/*.py' -type f | LC_ALL=C sort | head -1)"
-one_x="$(cd "$T/b1" && find plugins -type f -perm -u+x | LC_ALL=C sort | head -1)"
+one_py="$(cd "$T/b1" && find plugins -path '*/scripts/*.py' -type f | LC_ALL=C sort | sed -n 1p)"
+one_x="$(cd "$T/b1" && find plugins -type f -perm -u+x | LC_ALL=C sort | sed -n 1p)"
 pubcase "P1 a cartridge file edited" "differs   $one_py" 1 "printf '# drift\n' >> '$one_py'"
 pubcase "P2 a file added" "extra     plugins/NOTES.md" 1 "printf 'x\n' > plugins/NOTES.md"
 pubcase "P3 a file removed" "missing   EVIDENCE.md" 1 "rm EVIDENCE.md"
@@ -151,7 +151,7 @@ fhcase "F1 a cartridge file changed in FH" "differs   $one_py" "printf '# fh mov
 fhcase "F2 a number in the docs table changed" "differs   README.md" \
   "sed -i.bak '/^| \[/s#→ \([0-9]\)#→ 9\1#' docs/cartridges/README.md && rm docs/cartridges/README.md.bak && ! diff -q docs/cartridges/README.md '$T/fh/docs/cartridges/README.md' >/dev/null"
 d="$T/f3"; cp -Rp "$T/fh" "$d"
-first="$(cd "$d/plugins" && ls -d cart-* | head -1)"
+first="$(cd "$d/plugins" && ls -d cart-* | sed -n 1p)"
 ( cd "$d" && cp -Rp "plugins/$first" plugins/cart-zzlane && G add -A && G commit -qm extra ) >/dev/null
 o="$(build "$d" "$T/f3out")"; r=$?
 o2="$(verify "$d" "$T/pub")"; r2=$?
@@ -173,7 +173,7 @@ if [ "$r" -eq 0 ] && grep -qx SAME <<< "$o" && [ "$r2" -eq 0 ] && cmp -s "$T/m1"
   ok "F5 an uncommitted edit and a working-tree deletion in FH are not read → SAME, and the build equals the first"
 else bad "F5 — verify rc $r, build rc $r2" "$o
 $o2
-$(diff "$T/m1" "$T/m5" | head -4)"; fi
+$(diff "$T/m1" "$T/m5")"; fi
 d="$T/f6"; cp -Rp "$T/fh" "$d"
 ( cd "$d" && printf '{ broken\n' > .claude-plugin/marketplace.json && G add -A && G commit -qm broken ) >/dev/null
 o="$(build "$d" "$T/f6out")"; r=$?
