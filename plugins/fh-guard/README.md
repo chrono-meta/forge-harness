@@ -5,7 +5,7 @@ first. Works in any git repo. The repo does not need FH; you keep using whatever
 have.
 
 There are no skills, agents or characters. The plugin makes no network calls. Its only write is one line in the session's env file (below). It
-ships two hooks: the gate, and a check at session start.
+ships three hooks: the Bash gate, a gate on reading secret-named files, and a check at session start.
 
 ## Install
 
@@ -48,22 +48,83 @@ Set `FH_DESTRUCTIVE_BLOCK=1` in the shell you launch Claude from to block in eve
 `FH_DESTRUCTIVE_BLOCK=0` to only warn, even in bypass and auto. The agent cannot change this from
 inside a command: hooks read Claude Code's own environment, not the command's.
 
+## Reading secret-named files
+
+A second hook watches the Read tool, and Grep when its path is a single file. It looks at the file's
+**name**, nothing else:
+
+- `.env` and `.env.<anything>`, except exactly `.env.example`, `.env.sample`, `.env.template`, `.env.dist`
+  and `.env.defaults`
+- `.netrc`, `.git-credentials`, `id_rsa`, `id_ed25519`, `id_ecdsa`, `id_dsa` (not the `.pub` files)
+- `*.p12`, `*.pfx`, `~/.aws/credentials`, and anything under `/proc/` or `/dev/fd/`
+
+Names are compared without case. A symlink counts as the file it points to, so `link.txt` → `.env` is
+treated as `.env`. Reading part of a file (`offset`, `limit`) does not change anything.
+
+What happens:
+- `default`, `acceptEdits`, `plan` and `auto`: the hook tells Claude Code to ask for your approval before
+  the read («ask»).
+- `bypassPermissions`, `dontAsk`, or a permission mode the hook cannot read: **the read is blocked**, and
+  the agent is told to ask you. If you want the file read, open it yourself.
+- Any other file (README, source, docs that mention `.env`): nothing happens.
+
+Measured on Claude Code 2.1.332, headless (`claude -p`, nobody to answer), 3 runs per mode: the hook's
+«ask» and its block were both refused in bypass, auto and default mode, and a README read went through. Not
+measured: an interactive session showing the question to a person, and the `acceptEdits` and `plan` modes.
+
+`*.pem`, `*.key`, `.npmrc`, `.pypirc`, `.envrc`, kubeconfig and `credentials.json` are left out on purpose.
+In a name-only count over four repos on a Mac (729,083 files), every `*.pem` and `*.key` hit was a public
+CA bundle or a Keynote deck. Add your own rule (below) if these hold secrets on your machine.
+
+Turn this hook off with `FH_SECRET_READ=0` in the shell you launch Claude from. The agent cannot change it
+from a command.
+
+**What this hook does not see:**
+- `cat .env`, `grep -r TOKEN .` or any other Bash command. In the 2.1.332 measurement the session offered
+  no Grep tool at all, so searching a folder went through Bash, where this hook is not called. Where a Grep
+  tool exists, a search over a folder is not judged either: only a Grep whose path is one file is.
+- A program the agent starts that opens the file itself (a dotenv loader, a test runner), or an MCP tool.
+- A hard link to the file under another name, or a symlink changed between the check and the read.
+- A secret in a file whose name says nothing.
+
+So this is a question asked at the door, not a lock. To keep a file away from the Read tool in every mode,
+add a deny rule yourself, in your own `~/.claude/settings.json` or the project's `.claude/settings.json`:
+
+```json
+{
+  "permissions": {
+    "deny": ["Read(./.env)", "Read(./.env.local)", "Read(~/.aws/credentials)"]
+  }
+}
+```
+
+Measured on the same version: `Read(./.env)` refused the read in bypass, auto and default mode, and an
+ordinary file in the same repo was still read. Claude Code's docs say deny rules also cover `cat`, `head`,
+`tail`, `sed`, `tee` and redirections in Bash, but not programs that open the file themselves. For those,
+the OS-level `sandbox.filesystem.denyRead` setting in Claude Code's sandboxing docs goes further (macOS,
+Linux and WSL2). fh-guard never writes these settings for you. If you deny `.env.*`, `.env.example` is
+refused too, and a deny rule refuses without asking, so you lose the chance to approve a read.
+
 ## When the gate is not really there
 
 | State | What happens |
 |---|---|
 | The hook cannot start (no `bash`), times out (10 s), exits with a code other than 0 or 2, or prints broken output | **The Bash call is blocked** (`onFailure: block`). |
 | `python3` is missing, or is a stub that does not run (the Windows Store `python3` alias) | The gate cannot read the call and lets it through. At session start you see one line: **"fh-guard is NOT active in this session"**. |
+| The read hook cannot start, crashes or times out (10 s) | **The read is blocked** (`onFailure: block`). Measured on 2.1.332: without that setting, a crashing or timed-out read hook let the read through in every mode. |
+| The read hook runs but `python3` does not | It falls back to a plain text check on the raw call: one that spells out a secret-named file is blocked, anything else goes through. This fallback is weaker. It does not follow symlinks and misses a name written with a JSON escape (`\u002e` for the dot), so those reads go through. It reads every field of the call, so it also blocks `.env.example` and any call whose other fields mention such a name. At session start you still see the «not active» line. |
 
 The python3 check runs once, at session start. If python3 stops working later in the same session (removed,
 or a changed PATH), the gate goes quiet again and nothing says so until the next session. Checking python3 on
 every Bash call would close that, but it would also block every Bash call on a machine without python3. That
 is a different trade from the one above, so it is left open and named here.
 
-🟥 **Windows without Git for Windows (no Git Bash): every Bash tool call is blocked.** Claude Code falls
-back to PowerShell, which cannot run the `bash` command the hook uses, and `onFailure: block` turns that
-into a block. This is a deliberate trade. A gate that is silently off looks exactly like a guarded
-session. Install Git for Windows, or disable the plugin.
+🟥 **Windows without Git for Windows (no Git Bash): every Bash tool call is blocked**, and Reads are
+expected to be blocked too. Claude Code falls back to PowerShell, which cannot run the `bash` command the
+Bash hook uses, and `onFailure: block` turns that into a block. The read hook runs `sh` the same way; if it
+cannot start, `onFailure: block` is meant to refuse the read. The read hook on Windows was not measured,
+with or without Git Bash. This is a deliberate trade. A gate that is silently off looks exactly like a
+guarded session. Install Git for Windows, or disable the plugin.
 
 ## What it does not stop
 
@@ -132,5 +193,5 @@ the line repeats; `unset` twice does the same as once.
 ## What it writes
 
 One line, appended to `$CLAUDE_ENV_FILE` (above), when Claude Code provides that file and the system is
-not Windows. Claude Code stores the plugin itself under `~/.claude/plugins/cache/`. The gate and the
+not Windows. Claude Code stores the plugin itself under `~/.claude/plugins/cache/`. The two gates and the
 preflight create no logs, ledgers or other files. A lane in the FH repo checks this.
