@@ -419,8 +419,11 @@ rc=0" ] && [ "$c0" = "result=MISSING
 rc=3" ] && ok "TK1 cost: recorded 0 stays 0, absent key says MISSING, no result event → rc 3" || bad "TK1 cost: [$c1] [$c0]"
 mkdir -p "$T/mutc"; sed "s/v = v.get(k) if isinstance(v, dict) else None/v = v.get(k, 0) if isinstance(v, dict) else 0/" "$HERE/live_eval_trace.py" > "$T/mutc/live_eval_trace.py"
 if cmp -s "$HERE/live_eval_trace.py" "$T/mutc/live_eval_trace.py"; then bad "TK2 revert probe: mutation did not apply (anchor moved)"
-else mc=$(python3 "$T/mutc/live_eval_trace.py" cost "$T/c1.jsonl")
-  case "$mc" in *MISSING*) bad "TK2 revert probe: zero-default mutant still printed MISSING ($mc)" ;; *) ok "TK2 revert probe: a zero-default cost_line drops MISSING → TK1 would be red" ;; esac
+else mc=$(python3 "$T/mutc/live_eval_trace.py" cost "$T/c1.jsonl"); mrc=$?
+  # a crashed mutant prints nothing, which would also lack MISSING — require it ran and printed the zero it defaults to
+  case "$mrc:$mc" in 0:*MISSING*) bad "TK2 revert probe: zero-default mutant still printed MISSING ($mc)" ;;
+    0:*in_tok=0\ *) ok "TK2 revert probe: a zero-default cost_line drops MISSING → TK1 would be red" ;;
+    *) bad "TK2 revert probe: mutant did not run as expected (rc=$mrc, out=[$mc])" ;; esac
 fi
 
 [ $((pass + fail + skipped)) -eq 33 ] || bad "lane count $pass passed + $fail failed + $skipped skipped != 33 — a case did not run"
