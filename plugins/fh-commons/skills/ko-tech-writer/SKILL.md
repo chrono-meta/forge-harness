@@ -1,6 +1,6 @@
 ---
 name: ko-tech-writer
-description: 'Writes or revises Korean technical prose across three registers — reader-facing documents (tech-blog posts, technical docs), spoken scripts, and derived compressed assets (teasers, summaries) — through a fixed pipeline: register detection, real-sample calibration of the target venue, a translationese-removal pass, honesty-level layering (reader information vs internal audit vocabulary), a number/claim gate, and a rendition + perceptual QA pass. Triggers: "기술문서 써줘", "테크블로그 초안 잡아줘", "이 문서 번역투 고쳐줘", "블로그체로 다듬어줘", "이 글 회사 기술블로그에 올릴 수 있게 다듬어줘", "발표 대본 다듬어줘", "낭독 대본 점검해줘", "이 스크립트 소리 내서 읽을 때 걸리는 데 있나".'
+description: 'Use also for any small direct edit to a Korean reader-facing document (a term gloss, one or two captions, a sentence or two): run its short dash and middle-dot check on the edited file before reporting done. Writes or revises Korean technical prose across three registers — reader-facing documents (tech-blog posts, technical docs), spoken scripts, and derived compressed assets (teasers, summaries) — through a fixed pipeline: register detection, real-sample calibration of the target venue, a translationese-removal pass, honesty-level layering (reader information vs internal audit vocabulary), a number/claim gate, and a rendition + perceptual QA pass. Triggers: "기술문서 써줘", "테크블로그 초안 잡아줘", "이 문서 번역투 고쳐줘", "블로그체로 다듬어줘", "이 글 회사 기술블로그에 올릴 수 있게 다듬어줘", "발표 대본 다듬어줘", "낭독 대본 점검해줘", "이 스크립트 소리 내서 읽을 때 걸리는 데 있나", "이 캡션 두 줄만 손봐줘", "이 용어에 괄호로 풀이 붙여줘".'
 user-invocable: true
 allowed-tools: ["Read", "Write", "Edit", "Bash", "Grep", "Glob", "WebFetch"]
 model: sonnet
@@ -37,6 +37,27 @@ model: sonnet
 
 검증된 원문에서 파생 자산을 만들 때도 재검사한다 — 압축은 주장 범위를 움직일 수 있다
 (예: «지점 앞에서 벼려졌다» → «도메인에서 확인해 온»으로 줄면 담당 범위가 넓어져 읽힌다).
+
+### Step 0-f — 조각 편집: 파이프라인을 다 안 돌려도 두 검사는 돌린다 (2026-12-02)
+
+독자용 문서에 **작은 직접 편집**만 할 때가 있다 — 용어 뒤에 괄호 풀이 하나 붙이기, 캡션 한두 줄 줄이기,
+문장 한두 개 고치기. 이때는 Step 1~5 를 다 돌리지 않아도 된다. 그래도 **«끝났다»고 말하기 전에** 고친 파일에
+아래 두 검사를 돌린다. 근거: 조각 편집에서 이 스킬을 건너뛴 세션이 S1 의 바로 그 꼴을 다시 만들었다 —
+용어 풀이를 «용어 — 설명»으로, 캡션 여섯 줄을 «제목 — 설명»으로 썼고, 사람이 잡았다(세션은 0건).
+
+```bash
+F='대상.md'          # 고친 파일
+rg -n '[—–―]' "$F"   # S1 줄표 — 문자군 전부. 고친 줄에 걸리면 고친다
+rg -n '·' "$F"        # S25 가운뎃점 — 늘어놓기만 한다. 판정은 아래 S25 기준으로
+```
+
+- **고친 줄에서 S1 · S25 기준에 걸린 것만 고친다.** 줄표는 풀이를 괄호로(«용어(설명)»), 캡션은 문장을 나누거나
+  명사구 하나로 줄인다. 남기면 S1 의 «일을 하는 곳» 사유를 적는다. 가운뎃점은 **한 줄에 3개 이상**일 때만 대상이고,
+  낱말 쌍을 묶는 정상 용법(「입력·출력」)은 남긴다 — 점 하나 · 둘은 히트가 아니다. FH 체크아웃이면
+  `--scan` 의 `C17` 이 이 문턱의 정본이다(스크립트가 없는 사본에서는 위 늘어놓기를 눈으로 본다).
+- **안 고친 줄에 걸린 것은 보고만 한다** — 손대지 않는다. 사람이 고치라고 한 범위가 아니다.
+- 두 검사의 결과(고친 줄 히트 수 · 처리)를 완료 보고에 한 줄로 적는다. 0건이면 «0»이라고 적는다.
+- 편집이 문단을 넘어가면 조각이 아니다 — 부분 개고(Step 2-b · Step 4-c)로 간다.
 
 ## Step 1 — 실물 캘리브레이션 (표본 없이 톤 단정 금지)
 
@@ -132,10 +153,11 @@ model: sonnet
 | **S34** | 구어 어휘·말버릇의 격 (2026-11-12 운영자 교정) | **기계 패턴 없음 — 판단 전용.** 눈: 말할 때는 자연스럽지만 기술문서의 습니다체 안에서 가볍게 읽히는 낱말, 글을 설명하는 군말 | 문서 격에 맞는 말로 바꾸거나 지운다 (「변이 빌드도 씁니다」 → 「변이 빌드도 활용합니다」 · 「실행과 생성이 싸지는 시대」 → 「실행과 생성의 비용이 낮아지는 시대」 · 「한 문장으로 줄이면, …」 → 군말 삭제). 🟥 S13(구어 어미)과 축이 다르다 — 이쪽은 어휘다. 낭독 대본에서는 대상이 아니다. 「씁니다 → 활용합니다」는 S35(뜻 흔들림)의 «쓰다» 꼴이기도 하다 | judged (origin O) — 레인 없음 |
 | **S35** | 낱말 뜻 흔들림: 한 문서 안에서 같은 낱말이 두 뜻으로 쓰임 (2026-11-16 운영자 교정) | **절차 (a)→(b)**. (a) 기계: `python3 scripts/ko_tech_writer_calibrate.py --senses "$F"` 가 가벼운 동사·명사의 등장을 **활용형까지** 줄번호 · 문맥과 함께 늘어놓는다(지금 낱말 = 쓰다 · 세다 · 재다 · 기계. 정규식 하나가 「쓰던 · 쓰면 · 쓰고 · 쓰되」를 놓친 사례에서 출발했다). 쓰다 · 기계는 어간 일치(과다 나열 — 쓸모 · 쓴맛도 나온다), 세다 · 재다는 어미 목록이라 **목록 밖 활용형은 조용히 빠진다** — 출력의 `coverage:` 줄이 그렇게 적는다. 0건은 «없음»이 아니다. 레인 `C22` 가 활용형 픽스처 재현율과 겹치는 낱말(쓰레기 · 세계 · 재료 …) 0건을 잰다. (b) 판단: 사람 또는 모델이 낱말마다 등장을 뜻별로 묶고, **소수 뜻**을 표시한다. 🟥 (b)는 레인이 없다 — 이 클래스는 «검출»을 주장하지 않는다. 합성어(글쓰기 · 공작기계)와 표면이 같은 동형어(재고 · 셀 · 쓴맛)는 (a)가 못 가르거나 일부러 넣는다 — (b)의 몫이다. 보다 · 잡다 · 돌리다 · 받다 · 남기다 · 수리 같은 낱말은 아직 (a)에 없다 — 활용형 픽스처를 먼저 짓고 C22 가 초록일 때 더한다 | 한 낱말에 한 뜻을 남기고, 다른 뜻은 구체적인 낱말로 바꾼다. 운영자 쌍(예시이지 규칙이 아니다): **쓰다** — 글쓰기 뜻만 남기고, 사용 뜻은 사용 · 적용 · 활용 · 인용 · 운용으로(S34 의 「씁니다 → 활용합니다」와 같은 꼴) · **세다 / 재다** — 세다는 실제로 셀 때만, 값은 측정, 기준을 충족했다는 판정은 인정 · 판단으로(S23 의 「잽니다 → 측정합니다」와 연결 · 「통과로 세지 않았다」 → 「통과가 아니라 미측정으로 남겼다」) · **기계** — 문서가 «판단 없는 코드»로 정의해 놓고 «기계가 만든 산출물»에서 AI 를 가리킴 → 정의한 뜻으로만 쓰고 AI 는 AI 로 쓴다. 정의보다 먼저 나온 등장도 같이 본다 | judged — (a) 단계에 레인 C22 가 있지만 늘어놓기 도구라 «잔여 0»이 성립하지 않는다(정상 등장도 늘 나온다). 통과 = (a)를 돌렸고 나온 낱말마다 뜻 묶기를 마쳤다. C22 는 만든 픽스처 기준이고 실문서 재현율은 UNMEASURED · origin O, 쌍 3건(한 번의 통독) — `SKILL_detail.md §Step-2-provenance` |
 
-> **후보 메모 — 번호를 받지 않은 관찰 (2026-11-15 ~ 18)**. 쌍이 하나뿐이거나 모델이 찾은 것이라 클래스로 세우지 않았다. 재발하면 그때 번호를 받는다.
+> **후보 메모 — 번호를 받지 않은 관찰 (2026-11-15 ~ 12-02)**. 쌍이 하나뿐이거나 모델이 찾은 것이라 클래스로 세우지 않았다. 재발하면 그때 번호를 받는다.
 > - **표 열의 형태 맞춤** (origin O, 쌍 1건): 명사구로 끝나는 열에서 한 행만 완결 문장(「…합니다」)으로 끝났고, 운영자가 명사구로 고치라고 했다. 「입력이 없으면 멈춥니다」 → 「입력이 없을 때 정지」 꼴. 같은 열의 다른 행 끝을 먼저 보고, 그 형태에 맞춘다. (2026-11-16 패턴 주입 통독에서 같은 꼴이 더 나왔다 — 모델이 찾은 것이라 운영자 쌍 수는 그대로 1건.)
 > - **참조 하나에 가리킴 하나** (origin O, 쌍 1건, 2026-11-16): 한 주장에 위치 표시를 둘 겹쳐 달았다 — 「3.2절에서 소개합니다(부록 A)」 → 두 번째 가리킴을 뺀다. 독자가 갈 곳을 하나로 정한다.
 > - **습니다체 안의 동형어** (candidate — 교차 계열 검토가 찾음, 운영자 쌍 아님): 「감사」는 «audit»과 «고마움»이 같은 글자라, 「(무엇을) 감사합니다」가 습니다체 문장 끝에 오면 «고맙습니다»로 먼저 읽힌다. 목적어를 앞에 두거나 「점검합니다」·「감사를 수행합니다」로 바꾼다. 낭독 레지스터의 동음이의 축(Step 5-s 의 B′)과 같은 부류인지는 확인하지 않았다. 2026-11-16 에 역할 표 두 곳에서 같은 꼴이 다시 나왔다(역시 모델이 찾음 — 여전히 candidate).
+> - **동사형 소제목 + 「에서」** (쌍 1건, 2026-12-02 필드 수확): 동사 활용형으로 된 소제목(「시작하며」)을 본문이 «「시작하며」에서»처럼 장소 조사로 받으면 어색하다. 명사로 바꾸거나(「서두에서」) 문장을 고친다. 축은 소제목의 품사 × 조사라 기존 클래스에 없다.
 
 > **Detail**: See `SKILL_detail.md §Step-2-provenance` — origin, status and measurement history of the S8 and S10~S34 classes — read when judging whether a class is measured or candidate, or before adding a class.
 
@@ -528,6 +550,7 @@ say -o /tmp/script.aiff -v Yuna -f /tmp/script.txt      # macOS 내장 TTS · �
 
 | 조건 | check-class |
 |---|---|
+| **조각 편집인 경우**(Step 0-f): 조각 편집은 이 행으로 닫는다 — 아래 행들(N/A 제한 포함)은 조각이 아닌 작업에 걸린다. 고친 파일에 줄표 · 가운뎃점 두 검사를 돌렸고, 고친 줄의 히트 수와 처리가 완료 보고에 한 줄로 있음(0건이면 «0») | measured |
 | 대상 매체 실물 표본 확인 기록이 산출물 이력에 존재 — 불가 시 **시도 내용·사유 포함** 명기(시도 기록 없는 「불가」는 불충족) | mandatory-pass |
 | Step 2 표에서 check-class 가 **`measured` 인 전 행**의 스캔 잔여 0 — **Step 2-a 보정을 먼저 실행**(`bash scripts/test_ko_tech_writer_lanes.sh` — 전 레인 `discriminates`)한 뒤 스캔. 🟥 레인이 없는 클래스는 **「보정 안 됨」으로 적고 measured 로 세지 않는다**(레인 부재는 결함 부재가 아니다). 분모 opener(S1a·P2)는 `neg=0` 이 원리적으로 불가능하므로 「양성이 출력에 나오는가」로 본다. 제외는 **명명 사유와 함께 목록화**하되, 전수가 큰 분모(S1a)는 **집계 1줄로 제외**하고 위험 부분집합만 건별로 적는다 | measured |
 | Step 2 표에서 check-class 가 **`judged` 인 전 행**의 통과 | judged — 짝: 콜드리드 통독(통독 후 제외 목록 대조) |

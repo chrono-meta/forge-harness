@@ -1245,6 +1245,87 @@ else
   fail "L59d (see $TMPDIR_ROOT/l59c.out)"
 fi
 
+# L60 — a session that crosses midnight: the hook and session_close_check name the sheet
+#   session_checklist_<TODAY>_<sid8>.md, so the first extract on a new day writes a NEW file. Before 2026-12-01 carry_forward
+#   read only that file, so every judgment filled on earlier days came back empty (live: 12-01 sheet 92 of 2081 filled,
+#   while 11-28 had 1815). Known pair + controls, all in one directory:
+#     L60a  a row filled on 11-28 keeps its judgment in the new 11-29 sheet                    (known positive)
+#     L60b  11-27 and 11-28 disagree on a row → the newer earlier sheet (11-28) wins
+#     L60c  another session's sheet (other sid8) and a LATER-dated sheet (11-30) are never read  (controls)
+#     L60d  a row the new sheet already judges is not overwritten by an earlier sheet
+#     L60e  earlier-sheet rows that match nothing are not orphaned into the new sheet; a re-run is byte-identical
+#     L60f  the first run names what it carried (2 sheets read, 2 rows); a re-run regenerates that line, never keeps
+#           it as the person's content below the table
+build_jsonl "$TMPDIR_ROOT/l60.jsonl" "[{'type':'user','timestamp':'2026-11-27T01:00:00.000Z','message':{'role':'user','content':'carry request one about the gate'}},{'type':'user','timestamp':'2026-11-27T01:05:00.000Z','message':{'role':'user','content':'carry request two about the sheet'}},{'type':'user','timestamp':'2026-11-27T01:10:00.000Z','message':{'role':'user','content':'carry request three about the lane'}}]"
+L60D="$TMPDIR_ROOT/l60dir"; mkdir -p "$L60D"
+L60_27="$L60D/session_checklist_2026-11-27_abcd1234.md"
+L60_28="$L60D/session_checklist_2026-11-28_abcd1234.md"
+L60_29="$L60D/session_checklist_2026-11-29_abcd1234.md"
+L60_30="$L60D/session_checklist_2026-11-30_abcd1234.md"
+L60_OT="$L60D/session_checklist_2026-11-28_ffff0000.md"
+for f in "$L60_27" "$L60_28" "$L60_30" "$L60_OT"; do run "$TMPDIR_ROOT/l60_seed.out" extract --transcript "$TMPDIR_ROOT/l60.jsonl" --out "$f"; done
+python3 - "$L60_27" "$L60_28" "$L60_30" "$L60_OT" <<'PYEOF'
+import sys
+def fill(p, marks):
+    L = open(p, encoding="utf-8").read().split("\n")
+    for i, l in enumerate(L):
+        for words, cells in marks.items():
+            if words in l and l.startswith("| ") and l.rstrip().endswith("|  |  |  |  |"):
+                L[i] = l[: l.rindex("|  |  |  |  |")] + "| " + " | ".join(cells) + " |"
+    L += ["", "| - | 11-01 00:00 | stray earlier judgment | ✅DONE | e | — | — |"] if p.endswith("_2026-11-28_abcd1234.md") else []
+    open(p, "w", encoding="utf-8").write("\n".join(L))
+fill(sys.argv[1], {"request one": ["❌NOT-DONE", "", "OLD27", "x"], "request two": ["✅DONE", "EV27", "—", "—"]})
+fill(sys.argv[2], {"request one": ["✅DONE", "EV28", "—", "—"]})
+fill(sys.argv[3], {"request three": ["✅DONE", "LATER30", "—", "—"]})
+fill(sys.argv[4], {"request three": ["✅DONE", "OTHERSID", "—", "—"]})
+PYEOF
+run "$TMPDIR_ROOT/l60a.out" extract --transcript "$TMPDIR_ROOT/l60.jsonl" --out "$L60_29"
+L60_RC1=$RC
+cp "$L60_29" "$TMPDIR_ROOT/l60_after1.md"
+if [ "$L60_RC1" = 0 ] && grep -q 'request one about the gate | ✅DONE | EV28 |' "$L60_29"; then pass "L60a a judgment from an earlier day's sheet of the same session is carried into the new sheet"; else fail "L60a rc=$L60_RC1 (see $L60_29)"; fi
+if grep -q 'request two about the sheet | ✅DONE | EV27 |' "$L60_29" && ! grep -q 'OLD27' "$L60_29"; then pass "L60b the newest earlier sheet wins a row; an older sheet still fills a row the newer one left empty"; else fail "L60b (see $L60_29)"; fi
+if ! grep -qE 'LATER30|OTHERSID' "$L60_29" && grep -q 'request three about the lane |  |  |  |  |' "$L60_29"; then pass "L60c a later-dated sheet and another session's sheet are never read"; else fail "L60c (see $L60_29)"; fi
+python3 - "$L60_29" <<'PYEOF'
+import sys
+p = sys.argv[1]; s = open(p, encoding="utf-8").read()
+s = s.replace("request one about the gate | ✅DONE | EV28 | — | — |", "request one about the gate | 🟡PARTIAL | TODAY29 | left | next |")
+open(p, "w", encoding="utf-8").write(s)
+PYEOF
+run "$TMPDIR_ROOT/l60b.out" extract --transcript "$TMPDIR_ROOT/l60.jsonl" --out "$L60_29"
+L60_RC2=$RC
+cp "$L60_29" "$TMPDIR_ROOT/l60_after2.md"
+run "$TMPDIR_ROOT/l60c.out" extract --transcript "$TMPDIR_ROOT/l60.jsonl" --out "$L60_29"
+L60_RC3=$RC
+if [ "$L60_RC2/$L60_RC3" = "0/0" ] && grep -q 'request one about the gate | 🟡PARTIAL | TODAY29 |' "$L60_29" && ! grep -q 'EV28' "$L60_29"; then pass "L60d the new sheet's own judgment is not overwritten by an earlier sheet"; else fail "L60d rc=$L60_RC2/$L60_RC3 (see $L60_29)"; fi
+if ! grep -qF 'stray earlier judgment' "$L60_29" && ! grep -qF '## 이전 결과서에서 이어받지 못한 판정' "$L60_29" && cmp -s "$L60_29" "$TMPDIR_ROOT/l60_after2.md"; then pass "L60e earlier-sheet rows that match nothing are not orphaned here, and a re-run is byte-identical"; else fail "L60e (see $L60_29 vs $TMPDIR_ROOT/l60_after2.md)"; fi
+
+# L60i — a repeated key whose FIRST occurrence is empty (codex R2, 2026-12-01). The same-file pass used to hand the second
+#   occurrence's judgment to the first; with the cross-day pass it then filled the second again → [B, B]. Now both passes
+#   go by occurrence: an earlier sheet [empty, B] gives a new sheet [empty, B], and an unchanged re-run keeps it.
+#   Same-file only: a sheet [empty, B] re-extracted stays [empty, B] (origin/main moved B to the first row).
+build_jsonl "$TMPDIR_ROOT/l60i.jsonl" "[{'type':'user','timestamp':'2026-11-27T12:00:10.000Z','message':{'role':'user','content':'twice said'}},{'type':'user','timestamp':'2026-11-27T12:00:40.000Z','message':{'role':'user','content':'twice said'}}]"
+L60I="$TMPDIR_ROOT/l60i"; mkdir -p "$L60I"
+run "$TMPDIR_ROOT/l60i_seed.out" extract --transcript "$TMPDIR_ROOT/l60i.jsonl" --out "$L60I/session_checklist_2026-11-27_cccc0003.md"
+python3 - "$L60I/session_checklist_2026-11-27_cccc0003.md" <<'PYEOF2'
+import sys
+p = sys.argv[1]; L = open(p, encoding="utf-8").read().split("\n"); hit = 0
+for i, x in enumerate(L):
+    if "| 11-27 12:00 | twice said |  |  |  |  |" in x:
+        hit += 1
+        if hit == 2:
+            L[i] = x.replace("| twice said |  |  |  |  |", "| twice said | ✅DONE | B | — | — |")
+open(p, "w", encoding="utf-8").write("\n".join(L))
+PYEOF2
+cp "$L60I/session_checklist_2026-11-27_cccc0003.md" "$TMPDIR_ROOT/l60i_same.md"
+L60I_NEW="$L60I/session_checklist_2026-11-28_cccc0003.md"
+run "$TMPDIR_ROOT/l60i1.out" extract --transcript "$TMPDIR_ROOT/l60i.jsonl" --out "$L60I_NEW"; L60I_RC=$RC
+run "$TMPDIR_ROOT/l60i2.out" extract --transcript "$TMPDIR_ROOT/l60i.jsonl" --out "$L60I_NEW"; L60I_RC="$L60I_RC/$RC"
+L60I_ORDER=$(grep -E '\| 11-27 12:00 \| twice said \|' "$L60I_NEW" | grep -v '^| - ' | awk -F'|' '{s=$5; gsub(/ /,"",s); printf "%s,", (s==""?"empty":s)}')
+if [ "$L60I_RC" = "0/0" ] && [ "$L60I_ORDER" = "empty,✅DONE," ] && ! grep -qF '## 이전 결과서에서 이어받지 못한 판정' "$L60I_NEW"; then pass "L60i a repeated key whose first occurrence is empty keeps [empty, B] across days and on re-run"; else fail "L60i rc=$L60I_RC order=$L60I_ORDER (want empty,✅DONE,)"; fi
+run "$TMPDIR_ROOT/l60i3.out" extract --transcript "$TMPDIR_ROOT/l60i.jsonl" --out "$TMPDIR_ROOT/l60i_same.md"
+L60I_SAME=$(grep -E '\| 11-27 12:00 \| twice said \|' "$TMPDIR_ROOT/l60i_same.md" | grep -v '^| - ' | awk -F'|' '{s=$5; gsub(/ /,"",s); printf "%s,", (s==""?"empty":s)}')
+if [ "$RC" = 0 ] && [ "$L60I_SAME" = "empty,✅DONE," ]; then pass "L60i(same-file) a re-extract keeps a judgment on its own occurrence"; else fail "L60i(same-file) rc=$RC order=$L60I_SAME (want empty,✅DONE,)"; fi
+
 # KR1 — KNOWN RESIDUAL (round 4, 2026-11-15), not a pass claim. A person's 7-column table whose header is NOT the
 #   checklist header («| Name | Owner | … |»): its header and filled rows are carried as orphan judgments with the first
 #   cell replaced by «-» (Name · alpha lost), and an empty «| 2 | … |» row is dropped. Measured on the same fixture
@@ -1272,11 +1353,63 @@ if [ "$KR1_RCS" = "0/0" ] && [ "${KR1_KEPT#MY-HUMAN-TABLE:~|---|---|---|---|---|
 else
   fail "KR1 (kept part) rc=$KR1_RCS kept=$KR1_KEPT (see $KR1)"
 fi
-if grep -qF '| alpha |' "$KR1" || grep -qF '| Name |' "$KR1"; then
-  echo "ℹ️  KR1 residual no longer reproduces (Name/alpha cells survive) — promote KR1 to a pass lane"
-else
-  echo "⚠️  KNOWN-RESIDUAL KR1: a different-header 7-column table's rows become orphan judgments with «-» in the first cell (Name · alpha lost) and its empty «2» row is dropped — same as origin/main 3572903; not counted as a pass"
-fi
+if grep -qxF '↩️ 같은 세션 앞 날짜 결과서 2개를 읽음 · 판정이 그 결과서와 같은 줄 2줄 (같은 시각 · 같은 발화 · 같은 순번, 새 날짜 결과서가 우선)' "$TMPDIR_ROOT/l60_after1.md" && grep -qxF '↩️ 같은 세션 앞 날짜 결과서 2개를 읽음 · 판정이 그 결과서와 같은 줄 1줄 (같은 시각 · 같은 발화 · 같은 순번, 새 날짜 결과서가 우선)' "$L60_29" && [ "$(grep -c '같은 세션 앞 날짜 결과서' "$L60_29")" = 1 ] && ! grep -qF '## 이전 결과서의 표 밖 내용' "$L60_29"; then pass "L60f the header counts rows whose judgment equals an earlier sheet's (2, then 1 after today's own edit) and is regenerated, never kept below the table"; else fail "L60f (see $TMPDIR_ROOT/l60_after1.md · $L60_29)"; fi
+
+# L60g — the (시각, 발화) key carries the month-day (format_ts → «MM-DD HH:MM»), so the same words at the same clock time
+#   on two days are two keys. Planted collision pair: 11-27 10:00 and 11-28 10:00, same words; the earlier sheet judges only
+#   the 11-27 one → the 11-28 row stays empty. (Residual, named: no year in the key — a session crossing New Year's Day on
+#   the same MM-DD HH:MM with the same words would collide.)
+build_jsonl "$TMPDIR_ROOT/l60g.jsonl" "[{'type':'user','timestamp':'2026-11-27T10:00:00.000Z','message':{'role':'user','content':'same words every morning'}},{'type':'user','timestamp':'2026-11-28T10:00:00.000Z','message':{'role':'user','content':'same words every morning'}}]"
+L60G="$TMPDIR_ROOT/l60g"; mkdir -p "$L60G"
+run "$TMPDIR_ROOT/l60g_seed.out" extract --transcript "$TMPDIR_ROOT/l60g.jsonl" --out "$L60G/session_checklist_2026-11-27_aaaa0001.md"
+python3 - "$L60G/session_checklist_2026-11-27_aaaa0001.md" <<'PYEOF2'
+import sys
+p = sys.argv[1]; s = open(p, encoding="utf-8").read()
+s = s.replace("| 11-27 10:00 | same words every morning |  |  |  |  |", "| 11-27 10:00 | same words every morning | ✅DONE | DAY27 | — | — |")
+open(p, "w", encoding="utf-8").write(s)
+PYEOF2
+run "$TMPDIR_ROOT/l60g.out" extract --transcript "$TMPDIR_ROOT/l60g.jsonl" --out "$L60G/session_checklist_2026-11-28_aaaa0001.md"
+if [ "$RC" = 0 ] && grep -q '| 11-27 10:00 | same words every morning | ✅DONE | DAY27 |' "$L60G/session_checklist_2026-11-28_aaaa0001.md" && grep -q '| 11-28 10:00 | same words every morning |  |  |  |  |' "$L60G/session_checklist_2026-11-28_aaaa0001.md"; then pass "L60g same words at the same clock time on two days: only the judged day's row is filled (the key carries the date)"; else fail "L60g rc=$RC (see $L60G)"; fi
+
+# L60h — the same key twice in one session (same minute, same words) is matched by occurrence (codex R1, 2026-12-01):
+#   (a) 11-27 judges both (A1, B1), 11-28 judges only the first (A2) → a new sheet gets A2, B1 — a newer sheet's
+#       partial list must not hide the older sheet's judgment of the second occurrence
+#   (b) today already judged the first occurrence (T) → the second gets the earlier sheet's SECOND judgment (B1), not A2
+#   (c) the first run and an unchanged re-run are byte-identical
+build_jsonl "$TMPDIR_ROOT/l60h.jsonl" "[{'type':'user','timestamp':'2026-11-27T11:00:10.000Z','message':{'role':'user','content':'repeat request'}},{'type':'user','timestamp':'2026-11-27T11:00:40.000Z','message':{'role':'user','content':'repeat request'}}]"
+L60H="$TMPDIR_ROOT/l60h"; mkdir -p "$L60H"
+for d in 27 28; do run "$TMPDIR_ROOT/l60h_seed.out" extract --transcript "$TMPDIR_ROOT/l60h.jsonl" --out "$L60H/session_checklist_2026-11-${d}_bbbb0002.md"; done
+python3 - "$L60H/session_checklist_2026-11-27_bbbb0002.md" "$L60H/session_checklist_2026-11-28_bbbb0002.md" <<'PYEOF2'
+import sys
+E = "| 11-27 11:00 | repeat request |  |  |  |  |"
+def fill(p, judgments):
+    s = open(p, encoding="utf-8").read()
+    for j in judgments:
+        s = s.replace(E, "| 11-27 11:00 | repeat request | " + j + " |", 1)
+    open(p, "w", encoding="utf-8").write(s)
+fill(sys.argv[1], ["✅DONE | A1 | — | —", "✅DONE | B1 | — | —"])
+fill(sys.argv[2], ["✅DONE | A2 | — | —"])
+PYEOF2
+L60H_NEW="$L60H/session_checklist_2026-11-29_bbbb0002.md"
+run "$TMPDIR_ROOT/l60h1.out" extract --transcript "$TMPDIR_ROOT/l60h.jsonl" --out "$L60H_NEW"
+L60H_RC=$RC; cp "$L60H_NEW" "$TMPDIR_ROOT/l60h_run1.md"
+run "$TMPDIR_ROOT/l60h2.out" extract --transcript "$TMPDIR_ROOT/l60h.jsonl" --out "$L60H_NEW"
+L60H_RC="$L60H_RC/$RC"
+L60H_ORDER=$(grep -oE 'repeat request \| ✅DONE \| [AB][12]' "$L60H_NEW" | awk '{print $NF}' | tr '\n' ',')
+if [ "$L60H_RC" = "0/0" ] && [ "$L60H_ORDER" = "A2,B1," ]; then pass "L60h(a) a newer sheet's partial list does not hide an older sheet's judgment of the next occurrence"; else fail "L60h(a) rc=$L60H_RC order=$L60H_ORDER (want A2,B1,)"; fi
+if cmp -s "$L60H_NEW" "$TMPDIR_ROOT/l60h_run1.md"; then pass "L60h(c) the first cross-day run and an unchanged re-run are byte-identical"; else fail "L60h(c) (diff $TMPDIR_ROOT/l60h_run1.md $L60H_NEW)"; fi
+L60H_T="$L60H/session_checklist_2026-11-30_bbbb0002.md"
+run "$TMPDIR_ROOT/l60h3.out" extract --transcript "$TMPDIR_ROOT/l60h.jsonl" --out "$L60H_T"
+python3 - "$L60H_T" <<'PYEOF2'
+import sys, re
+p = sys.argv[1]; s = open(p, encoding="utf-8").read()
+s = re.sub(r"\| 11-27 11:00 \| repeat request \| [^\n]*", "| 11-27 11:00 | repeat request |  |  |  |  |", s)
+s = s.replace("| 11-27 11:00 | repeat request |  |  |  |  |", "| 11-27 11:00 | repeat request | 🟡PARTIAL | T | left | next |", 1)
+open(p, "w", encoding="utf-8").write(s)
+PYEOF2
+run "$TMPDIR_ROOT/l60h4.out" extract --transcript "$TMPDIR_ROOT/l60h.jsonl" --out "$L60H_T"
+L60H_T_ORDER=$(grep -oE 'repeat request \| (✅DONE|🟡PARTIAL) \| [ABT][12]?' "$L60H_T" | awk '{print $NF}' | tr '\n' ',')
+if [ "$RC" = 0 ] && [ "$L60H_T_ORDER" = "T,B1," ]; then pass "L60h(b) today's judgment of the first occurrence keeps it; the second gets the earlier second judgment"; else fail "L60h(b) rc=$RC order=$L60H_T_ORDER (want T,B1,)"; fi
 
 echo "── $PASS_COUNT passed, $FAIL_COUNT failed ──"
 

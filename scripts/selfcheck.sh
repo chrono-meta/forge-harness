@@ -195,7 +195,7 @@ if [ "${FH_SELFCHECK_PROFILE:-full}" = consumer ]; then
   if _package_mode; then _CONSUMER=1
   else echo "⚠️  FH_SELFCHECK_PROFILE=consumer IGNORED — this tree is a git checkout; running the full suite"; fi
 fi
-CHECKOUT_ONLY_SUITES="test_fixture_guard_coverage_lanes.sh test_package_coverage_lanes.sh test_files_manifest_shipping_lanes.sh test_map_postprocess_lanes.sh test_remote_marker_gate_lanes.sh test_worktree_reclaim_lanes.sh test_sim_isolated_run_lanes.sh test_utterance_intake_lanes.sh test_precommit_pointer_index_lanes.sh test_selfcheck_shard_lanes.sh test_ci_validate_shard_count_lanes.sh test_prepush_marker_lookup_lanes.sh"
+CHECKOUT_ONLY_SUITES="test_fixture_guard_coverage_lanes.sh test_package_coverage_lanes.sh test_files_manifest_shipping_lanes.sh test_map_postprocess_lanes.sh test_remote_marker_gate_lanes.sh test_worktree_reclaim_lanes.sh test_sim_isolated_run_lanes.sh test_utterance_intake_lanes.sh test_precommit_pointer_index_lanes.sh test_selfcheck_shard_lanes.sh test_ci_validate_shard_count_lanes.sh test_prepush_marker_lookup_lanes.sh test_cartridge_layer_lanes.sh test_cartridge_export_lanes.sh"
 CONSUMER_SKIPPED=""
 _consumer_skip() { # $1 = suite basename · rc 0 = skip it (and it has been named)
   [ "$_CONSUMER" -eq 1 ] || return 1
@@ -1196,6 +1196,7 @@ for _pair in \
   "scripts/destructive_pre_gate.sh|scripts/test_destructive_pre_gate_lanes.sh" \
   `# fh-guard 플러그인 (2026-11-23 신설). 본체 게이트의 바이트 사본 + hooks.json 배선 + 세션 시작 python3 안내. 사본이 썩으면 필드 레포가 옛 판정으로 «지켜지는 것처럼» 돈다.` \
   "plugins/fh-guard/scripts/destructive_pre_gate.sh|scripts/test_fh_guard_plugin_lanes.sh" \
+  "plugins/fh-guard/scripts/secret_read_gate.py|scripts/test_fh_guard_plugin_lanes.sh" \
   "scripts/probe_live_eval_lib.py|scripts/test_live_eval_transitions_lanes.sh" \
   "scripts/correction_moments.py|scripts/test_correction_moments_lanes.sh" \
   "scripts/below_floor_scan.sh|scripts/test_below_floor_scan_lanes.sh" \
@@ -1226,6 +1227,9 @@ for _pair in \
   "scripts/persona_cast_merge.py|scripts/test_persona_cast_merge_lanes.sh" \
   "scripts/convergence_verdict.py|scripts/test_convergence_verdict_lanes.sh" \
   ".github/workflows/validate.yml|scripts/test_ci_validate_shard_count_lanes.sh" \
+  `# 카트리지 층 (2026-11-30 신설). 카트리지 플러그인 폴더가 모듈 계약을 지키는지, 코어가 카트리지에 기대지 않는지, 빼도 코어 검사가 같게 나오는지. 카트리지는 npm 에 안 실려서 체크아웃 전용이다.` \
+  "scripts/cartridge_layer_check.py|scripts/test_cartridge_layer_lanes.sh" \
+  "scripts/cartridge_export.py|scripts/test_cartridge_export_lanes.sh" \
   "scripts/card_status_tags.sh|scripts/test_card_status_tags_lanes.sh" \
   "templates/.git-hooks/pre-push|scripts/test_prepush_destructive_lanes.sh" \
   "templates/.git-hooks/pre-push|scripts/test_prepush_destructive_liveness.sh" \
@@ -1365,6 +1369,8 @@ for _pair in \
   "scripts/utterance_intake.sh|scripts/test_utterance_intake_lanes.sh" \
   "scripts/transcript_utterances.py|scripts/test_utterance_intake_lanes.sh" \
   "scripts/compaction_probe.sh|scripts/test_utterance_intake_lanes.sh" \
+  `# 회고 나이 경보(2026-11-30) — close_retro granted 인데 회고 신호가 N≥2일 없으면 압축 복구 출력에 한 줄. 기록 속성만 본다.` \
+  "scripts/retro_age_check.sh|scripts/test_retro_age_check_lanes.sh" \
   "scripts/session_close_check.sh|scripts/test_utterance_intake_lanes.sh" \
   `# ── 발화 체크리스트 훅(2026-10-18): 말한 순간 받아 적기 · 중간 점검 · 한글 턴. files[] 로 배포(selfcheck 가 이름을 대므로 package-coverage 가 요구) ──` \
   "scripts/utterance_checklist_hook.sh|scripts/test_utterance_checklist_hook_lanes.sh" \

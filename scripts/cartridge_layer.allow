@@ -1,0 +1,8 @@
+# Core files that may name the cartridge folder prefix, one per line: <repo-relative path> <reason>.
+# Read by scripts/cartridge_layer_check.py (CL5). An entry without a reason fails CL5.
+scripts/cartridge_layer_check.py the layer checker finds the cartridges by that prefix
+scripts/test_cartridge_layer_lanes.sh the lane plants negative cartridges under that prefix
+scripts/cartridge_layer.pins the pins name each cartridge by design: they are the admission record
+scripts/test_heavy_skill_smell_lanes.sh a comment names one cartridge as an example value for an optional variable; unset, the lane skips that case
+scripts/cartridge_export.py the public cartridge repository is built from the folders with that prefix
+scripts/test_cartridge_export_lanes.sh the lane copies the folders with that prefix and plants one more
