@@ -39,6 +39,22 @@ cd "$REPO_ROOT" || exit 1
 #   scripts/sync_to_be_lanes.sh             — forward-path lane suite for sync-to-be.sh, itself
 #       ACCEPTED_ABSENT above; added 2026-08-14, pmh-dev#69.
 ACCEPTED_ABSENT=(
+  # 2026-11-30 — the cartridges' page. The cartridges install from this repository through the Claude Code
+  #    marketplace and are left out of the npm package on purpose (the cartridge-layer check's CL5 asserts that
+  #    npm packs none); their page links into their plugin folders, so shipping it alone would hand an npm
+  #    reader a page of dead links. README.md and README.ko.md point at it for repository readers.
+  "docs/cartridges/README.md"
+  # 2026-11-30 — the cartridge layer's checker and its lane. They read the cartridge plugin folders, which the package
+  #    does not ship; selfcheck lists the lane in CHECKOUT_ONLY_SUITES, so a consumer tree skips it by name.
+  "scripts/cartridge_layer_check.py"
+  "scripts/test_cartridge_layer_lanes.sh"
+  # 2026-12-01 — the builder of the public cartridge repository's tree and its lane, and the two files only that
+  #    tree uses (its README and its marketplace head). They read the cartridge plugin folders, which the package
+  #    does not ship; selfcheck lists the lane in CHECKOUT_ONLY_SUITES, so a consumer tree skips it by name.
+  "scripts/cartridge_export.py"
+  "scripts/test_cartridge_export_lanes.sh"
+  "docs/cartridges/export/README.md"
+  "docs/cartridges/export/marketplace.json"
   # 2026-11-06 — the lane for validate.yml's shard-count step. It reads .github/workflows/validate.yml, which the
   #    package does not ship; selfcheck lists it in CHECKOUT_ONLY_SUITES, so a consumer tree skips it by name.
   "scripts/test_ci_validate_shard_count_lanes.sh"

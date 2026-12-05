@@ -1209,7 +1209,9 @@ Closing phrase detected ("wrap up", "done", "good work", "end session", etc. —
        기계로 grep 한다(`scripts/utterance_intake.sh`). **막지 않는다** — rc=1 은 «기록하라»가
        아니라 «확인하라»다(키 낱말 프로브라 과차단 방향). ①-c~①-e 는 스크립트에만 산다.
   → ② If FH assets changed, **or `close_retro` is granted**: harvest-loop
-       (후자는 Step 0-d 세션 회고 — 자산 미변경 세션에도 회고는 의미가 있다)
+       (후자는 Step 0-d 세션 회고 — 자산 미변경 세션에도 회고는 의미가 있다. 승인은 UAP 에 이미 기록돼 있다 —
+       **다시 묻지 말고 회고 신호를 쓴다.** 자산이 안 바뀌었으면 harvest-loop 의 나머지 단계만 건너뛴다)
+       마감이 안 오는 긴 세션은 마지막 회고 신호가 24시간을 넘으면 세션 저장 · 하루 보고 때 Step 0-d 만 돈다(`retro: period` — harvest-loop SKILL.md Step 0-d «기간 마감»). 압축 복구의 `ⓘ [retro]` 줄이 그 신호다.
   → ②-s 승화 후보 검토 — **마감마다, 조건 없이, 읽기만 하고 제안만 한다** (2026-11-25 운영자 «알아서 스킬로 승화시킬 만한 것을 검토»). Step 0-d 가 같은 마감에 돌면 ②-s 를 먼저 돌린다.
        입력: 이번 세션의 정정 · 되풀이한 절차(`python3 scripts/correction_moments.py <원장 폴더> --since <7일 전> --all` 에서 이 세션 줄이 든 쌍(다른 날 재발)과 이 세션의 단독 정정 — `--since` 를 오늘로 좁히면 다른 날 짝이 빠진다 · 체크리스트 결과표) + `python3 scripts/memory_gc_report.py --json <memory_dir>` 에서 `status` OK 이고 `distinct_days ≥ 3` 인데 스킬 · 훅 · 규칙 grep 으로 안 덮인 항목. 채널마다 열었는지 · 어디를 찾았는지 적고, 없는 채널은 `UNMEASURED(<채널>)`, grep 0건은 «이 낱말로 못 찾았다» 로 적는다.
        출력: 마감 보고에 표 하나(최대 5행: 후보 · 근거(정정 시각 / 메모리 키 + N) · 분류(기존 스킬 강화 / 새 스킬 / 훅 / 판단으로 남김) · 가장 작은 형태 한 줄). 후보가 없으면 «없음 — <연 채널>», 채널을 하나도 못 열었으면 «UNMEASURED — <채널>» 이지 «없음» 이 아니다. 짓지 않는다 — 짓기는 4축 게이트와 운영자 선택. Step 0-d 가 도는 마감(`close_retro` granted)이면 이 표가 `FH Registration Candidate` 칸이 되고, 아니면 마감 보고에만 남는다. 원장 · 메모리 내용은 회사 맥락일 수 있다 — 표에는 키 · 날짜 · 한 줄 요지만 적고 원문은 다른 계열 모델 · 바깥 저장소로 옮기지 않는다.

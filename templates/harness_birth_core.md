@@ -43,7 +43,12 @@ original recoverable (a copy or version) and say where it is.
 
 ## 5. Typed verdict
 Every finding: severity (e.g. blocking / should-fix / optional) and confidence, quoting the source
-passage. The overall verdict comes from a small fixed set (e.g. go / fix-then-go / rework). A bare
+passage. If the job *makes* something (a draft, a reply, a summary) rather than reviewing something,
+the findings are the problems the harness finds in its own output before handing it over (a fact not
+in the source, a question left unanswered, a guess): each still carries severity, confidence and the
+quoted source, and the output as a whole gets one word from its own fixed set (e.g. send /
+fill-then-send / owner-must-write) in place of the review set below; the `UNCALIBRATED` rule below
+applies to it the same way. The overall verdict comes from a small fixed set (e.g. go / fix-then-go / rework). A bare
 "OK" is not a verdict. **While the harness is `UNCALIBRATED`, it gives findings but no overall
 verdict** in real use — it says "findings only — not calibrated yet" instead. The calibration run
 itself is the one place a provisional overall verdict is written, so it can be compared.

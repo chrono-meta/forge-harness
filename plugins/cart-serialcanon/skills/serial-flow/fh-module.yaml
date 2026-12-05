@@ -1,0 +1,40 @@
+# FH module manifest (contract v0). Spec: knowledge/shared/harness-core/fh_module_contract.md
+# Serial fiction kept consistent with a typed canon: one module, three skills (plan, floor check, cold read).
+id: cart-serialcanon
+version: 0.1.1
+provides:
+  skills: [serial-flow, serial-floor-check, serial-coldread]
+  agents: []
+  hooks: []
+  verdicts: []   # canon_check.py reports findings for the caller to read; not a verdict entry
+adds_constraints: []
+touches_irreversible: none
+data_class: private
+requires:
+  modules: []
+  core_min: 3.0.0
+calibration:
+  command: bash plugins/cart-serialcanon/scripts/test_canon_check.sh
+files:
+  - plugins/cart-serialcanon/scripts/canon_check.py
+  - plugins/cart-serialcanon/scripts/miniyaml.py
+  - plugins/cart-serialcanon/scripts/test_console.py
+  - plugins/cart-serialcanon/fixtures/serial/canon/canon.yaml
+  - plugins/cart-serialcanon/fixtures/serial/canon/ledger.yaml
+  - plugins/cart-serialcanon/fixtures/serial/canon/outline.yaml
+  - plugins/cart-serialcanon/fixtures/serial/canon/rules.yaml
+  - plugins/cart-serialcanon/fixtures/serial/canon/schema.yaml
+  - plugins/cart-serialcanon/fixtures/serial/episodes/01.md
+  - plugins/cart-serialcanon/fixtures/serial/episodes/02.md
+  - plugins/cart-serialcanon/fixtures/serial/episodes/03.md
+  - plugins/cart-serialcanon/fixtures/serial/episodes/04.md
+  - plugins/cart-serialcanon/fixtures/serial/episodes/05.md
+  - plugins/cart-serialcanon/fixtures/serial/episodes/06.md
+  - plugins/cart-serialcanon/fixtures/serial/episodes/07.md
+  - plugins/cart-serialcanon/fixtures/serial/episodes/08.md
+  - plugins/cart-serialcanon/fixtures/template/canon/canon.yaml
+  - plugins/cart-serialcanon/fixtures/template/canon/ledger.yaml
+  - plugins/cart-serialcanon/fixtures/template/canon/outline.yaml
+  - plugins/cart-serialcanon/fixtures/template/canon/rules.yaml
+  - plugins/cart-serialcanon/fixtures/template/canon/schema.yaml
+  - plugins/cart-serialcanon/fixtures/template/episodes/README.txt

@@ -1,0 +1,6 @@
+{
+  "name": "fh-cartridges",
+  "owner": { "name": "chrono-meta" },
+  "metadata": { "description": "Capability cartridges for Claude Code: each one puts a script where a bare model was measured to fail" },
+  "plugins": []
+}

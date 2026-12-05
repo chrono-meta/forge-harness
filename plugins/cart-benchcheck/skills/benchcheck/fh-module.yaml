@@ -1,0 +1,20 @@
+# FH module manifest (contract v0). Spec: knowledge/shared/harness-core/fh_module_contract.md
+# Before/after performance claims decided by a statistics script (IQR outliers, Mann-Whitney U, benchstat-style ~).
+id: cart-benchcheck
+version: 0.1.0
+provides:
+  skills: [benchcheck]
+  agents: []
+  hooks: []
+  verdicts: []   # bench_compare.py reports FASTER / SLOWER / NO-DIFFERENCE / TOO-FEW for the caller to read; not a verdict entry
+adds_constraints: []
+touches_irreversible: none
+data_class: private
+requires:
+  modules: []
+  core_min: 3.0.0
+calibration:
+  command: bash plugins/cart-benchcheck/scripts/test_bench_compare.sh
+files:
+  - plugins/cart-benchcheck/scripts/bench_compare.py
+  - plugins/cart-benchcheck/scripts/test_console.py

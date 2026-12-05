@@ -9,6 +9,13 @@ description: Defines the Session Sync procedure for persisting session work to t
 Procedure for persistently storing sessions worked on in other projects into the hub.
 Follow this protocol when the user requests "sync", "save session", or similar.
 
+**Period retro first (2026-11-30).** If `tracks/_meta/user_adaptation_profile.md` has `close_retro: granted`
+and the newest `fh_signal_*.md` carrying `retro: close|period` is more than 24 hours old (or there is none),
+run harvest-loop **Step 0-d only** before syncing — `retro: period` plus `window: <last retro date> → <today>`
+(harvest-loop SKILL.md Step 0-d «기간 마감»). A session that saves but never closes otherwise writes no
+retrospective at all: measured, 16 days with none after 2026-11-14. `bash scripts/retro_age_check.sh` prints
+the age (silent = fresh, declined, or no profile).
+
 ### Sync target judgment
 
 | Sync YES | Sync NO |
