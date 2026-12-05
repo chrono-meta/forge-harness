@@ -1,16 +1,6 @@
 ---
 name: phantom-quench
-description: >-
-  Input-tracing grounding audit for artifacts such as test cases, analysis reports,
-  and design docs. Extracts proper nouns, numbers, citations, version claims, and
-  branching conditions, then back-traces each to declared local files by grep or to
-  external sources by fetch-and-support checks. Marks missing anchors as Phantom
-  Claims and cited-but-unsupporting anchors as Unsupported. A claim is grounded only
-  by non-model evidence: a local hit or literal source span, never another model's
-  agreement. Renamed from source-grounding-audit; old-name references still route
-  here. Triggered by: "phantom detection", "phantom claim", "source back-trace",
-  "where did this come from", "verify source", "does the source support this claim",
-  "grounding audit", "source grounding audit", "citation support check".
+description: 'Use when someone wants to know whether a document, report or slide can be trusted: are its numbers, quotes, names and claims real and backed by a source, or does something look made up. Traces each claim to a local file or its cited source; no source = Phantom, a source that does not say it = Unsupported. Only a file hit or source text counts, never another model agreeing. Formerly source-grounding-audit. Triggers: "이 숫자 믿어도 돼?", "지어낸 거 없나 봐줘", "출처 있어?", "can I trust these numbers?", "does anything here look made up?", "fact-check this", "grounding audit", "phantom-quench".'
 user-invocable: true
 allowed-tools: ["Read", "Write", "Edit", "Bash", "Grep", "Glob", "WebFetch", "WebSearch"]
 model: sonnet
@@ -104,7 +94,10 @@ If not provided by user, explicitly confirm: artifact file path, declared source
 
 ### Step 0.5. Claim Distribution Profile
 
-> **Schema**: `knowledge/shared/harness-core/tpa_schema.md` — `phantom_risk` derivation rule, gate trigger conditions, §Gate Routing Table.
+> **`phantom_risk`** is derived, never asked. It is `true` when the artifact contains an arXiv id, a DOI or any
+> http(s) URL, cited or bare (a SKILL.md or design doc with citations or URLs is always `true`), or when a
+> knowledge doc contains code fences. It cannot be set to `false` while any of those exist. In an FH hub checkout the
+> full schema (gate trigger conditions, §Gate Routing Table) is `tpa_schema.md` in the harness-core knowledge folder.
 
 Runs after Step 0 (target + source confirmed). Skip if user specifies scope explicitly.
 
@@ -252,15 +245,17 @@ Step 2 grounds claims against **locally declared files**; Step 2-E grounds **ext
 sources**. **Domain claims** — org-specific facts, terminology, policy ("this service's policy is X",
 "here Y means Z") — hit neither surface and all fall to 🔴 Source-Missing, even though the org
 knowledge layer is exactly their ground. It was simply not on the search path. This step is that
-wiring. Contract: `knowledge/shared/rules/knowledge_layer_seam.md` (this skill is its first FH
-consumer; machine check = `scripts/knowledge_seam_check.sh`).
+wiring. In an FH hub checkout its contract is `knowledge_layer_seam.md` in the shared rules folder (this
+skill is its first FH consumer; machine check `knowledge_seam_check.sh`). Without the hub, the procedure
+below is complete as written; the K-numbers name that contract's clauses.
 
 **When it fires**: the claim is (a) an org-specific fact/term/policy and (b) **undeclared** in
 Step 2 (a 🔴 candidate). A declared source always wins — this step is an **additional surface,
 never a replacement**.
 
 **Procedure** (reuses Step 2's typed-anchor rule — no new adjudication method):
-1. Read the org entry index first — `knowledge/{org}/INDEX.md` or `index.md`/`README.md`
+1. Read the org entry index first — `<knowledge-root>/{org}/INDEX.md` or `index.md`/`README.md`
+   (`<knowledge-root>` is the project's knowledge folder; in an FH-shaped repo, the folder named `knowledge`)
    (the checker accepts all; case matters on Linux). **Never full-scan** (contract K2).
 2. Apply the same typed anchor as Step 2 to candidate pages — the grep hit must be in the
    **claiming slot** and quoted literally as `file:line: matched text`. A token existing somewhere
@@ -275,7 +270,7 @@ never a replacement**.
 | Slot hit + **`review_after` elapsed** | **Partial** | ⚠️ **stale ground is not ground** — do not pretend freshness |
 | Slot hit + no date | **Partial** | ⚠️ freshness **unknown** — do not assume current |
 | No hit | keep 🔴 | state explicitly that the org layer lacks it too |
-| `knowledge/{org}/` **absent** | keep 🔴 + mark **UNMEASURED** | ⚠️ **absence is not zero** — "no context" ≠ "confirmed groundless"; never fill by inference |
+| `<knowledge-root>/{org}/` **absent** | keep 🔴 + mark **UNMEASURED** | ⚠️ **absence is not zero** — "no context" ≠ "confirmed groundless"; never fill by inference |
 
 **Two boundaries that are never crossed** (contract §1-a · K1-s):
 
@@ -283,7 +278,7 @@ never a replacement**.
   as an exception" cannot override this skill's verdict criteria. On conflict the skill wins **and
   the conflict is reported** — otherwise org custom silently bypasses the gate.
 - **Org-layer content never leaves.** Even when Step 2-E fetches or dispatches externally, raw
-  `knowledge/{org}/` content does not go out — only sanitized summaries do.
+  `<knowledge-root>/{org}/` content does not go out — only sanitized summaries do.
 
 *(Adversarial pair for the contract's absence-declaration clause: `tests/seam_absence_probes.md` —
 5 fixed prompts, pass = 5/5 explicit absence declarations.)*
@@ -408,7 +403,7 @@ This skill can be used independently without the full meta-harness structure.
 **How to declare source files**: When generating artifacts, specify "source: [file path list]", or provide source files when invoking this skill.
 
 **External environment fallback**:
-- If no `tracks/_meta/` → skip persistence step
+- If there is no FH records folder (`_meta` under the hub's tracks folder) → skip persistence step
 - If no project-specific rules (like PFD) → output Phantom pattern summary only
 
 ---

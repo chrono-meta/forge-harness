@@ -1,0 +1,12 @@
+{
+  "name": "cart-serialcanon",
+  "version": "3.49.0",
+  "engines": {
+    "claudeCode": ">=1.0.0"
+  },
+  "author": {
+    "name": "chrono-meta",
+    "email": "chrono-meta@users.noreply.github.com"
+  },
+  "description": "Cartridge, opt-in, 3 skills. Serial fiction kept consistent with a typed canon — batched intake, open decisions with deadlines, foreshadowing ledger, schema-driven floor checker with selftest"
+}

@@ -5799,3 +5799,17 @@
   purpose: context-free soul-line restatement (run after the fix was drafted, so design order not met)
   output: done — SUCCESS RESTATABLE, NEVER-DO RESTATABLE; mixed-run question answered in the PR (rep tally only, RESULT stays CLEAN)
   lease: subagent standing request (operator 2026-11-11 → 2027-02-11)
+- date: '2026-11-29 00:05'
+  session: bb756d93
+  agent: general-purpose · fh-commons:quench-challenger
+  model: sonnet
+  purpose: independence
+  task: essay-writer skill — blind soul restatement, two blind firing sims on a planted manuscript, one adversarial review round
+  operator_words: «그셋도 추천방향대로 정리해줘»
+- date: '2026-12-01 08:41'
+  session: cart-paper-r7 (side session of root 7ce75c66)
+  agent: general-purpose ×3 · fh-commons:quench-challenger
+  model: sonnet
+  purpose: independence
+  task: cartridge public export — blind soul restatement ×2 (round 1 GUESS cells, line rewritten; round 2 RESTATABLE), one isolated attack round on the builder and lane (A=3 · B=9), one grounding audit of EXPORT.md and the public README (1 unsupported claim, reworded)
+  lease: subagent standing request (operator 2026-11-11 → 2027-02-11)

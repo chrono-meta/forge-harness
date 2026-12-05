@@ -1,5 +1,5 @@
 {
-  "description": "fh-guard — the FH destructive-op gate on every Bash call, plus a session-start notice when the gate cannot run. No network; the only write is one unset line appended to the session env file.",
+  "description": "fh-guard — the FH destructive-op gate on every Bash call, a secret-file-name gate on Read and on single-file Grep, plus a session-start notice when the Bash gate cannot run. No network; the only write is one unset line appended to the session env file.",
   "hooks": {
     "PreToolUse": [
       {
@@ -8,6 +8,17 @@
           {
             "type": "command",
             "command": "bash \"${CLAUDE_PLUGIN_ROOT}/scripts/destructive_pre_gate.sh\"",
+            "timeout": 10,
+            "onFailure": "block"
+          }
+        ]
+      },
+      {
+        "matcher": "Read|Grep",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/scripts/secret_read_gate.sh\"",
             "timeout": 10,
             "onFailure": "block"
           }

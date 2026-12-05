@@ -108,7 +108,14 @@ DLC_EXCLUDE_TARGETS="${DLC_EXCLUDE_TARGETS:-}"                  # 미설정 = �
 # 후보를 못 찾는다.** 실측: forge-wiki·the-bible 둘 다 rc=10. R1(디렉터리를 타깃 파일로 넘김)과
 # 같은 계열이다 — 「배선 완료」로 보고된 계기가 대상 축에서 죽어 있는 형태.
 # 기본값은 종전 그대로라 FH 자기 런은 무변경.
-SECTION_RE="${DLC_SECTION_RE:-^## .*Immediate Application Candidates}"
+# 기본 절 제목 정규식은 scripts/digest_candidate_heading.re 한 곳에 둔다 — absorption_queue.py 도 같은 파일을
+# 읽는다(두 벌이 갈리지 않게). 2026-11-28 부터 digest 가 한국어 제목 «## FH 즉시 적용 후보» 를 써서 영어만 보던
+# 종전 기본값이 rc=10 을 냈다. 파일을 못 읽으면 rc=10(못 쟀다) — 빈 정규식은 모든 줄에 맞으므로 통과로 두지 않는다.
+SECTION_RE="${DLC_SECTION_RE:-$(head -n1 "$SELF_DIR/digest_candidate_heading.re" 2>/dev/null | tr -d '\r')}"
+if [ -z "$SECTION_RE" ]; then
+  echo "❌ HARNESS-ERROR — 후보 절 제목 정규식을 못 읽었다: $SELF_DIR/digest_candidate_heading.re (DLC_SECTION_RE 로 줄 수도 있다). rc=10" >&2
+  exit 10
+fi
 
 # 후보 표에서 (id, 판별토큰 OR 정규식) 을 뽑는다. 토큰 없으면 id 만 내고 정규식은 빈 값.
 _extract() { # $1 = digest path

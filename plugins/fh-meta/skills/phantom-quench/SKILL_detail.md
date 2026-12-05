@@ -335,7 +335,7 @@ Next actions:
   - S-grade Phantom → immediately Source Re-read then fix
   - Source not-read pattern detected → add source Read prerequisite to artifact generation process
   - 3+ Phantoms → recommend using with steel-quench Wave 1 "real-use verification" angle
-  - Repeated pattern detected → persist to tracks/_meta/ + propose as rule candidate
+  - Repeated pattern detected → persist to the FH records folder (`_meta` under the hub's tracks folder, if present) + propose as rule candidate
 ```
 
 ---
