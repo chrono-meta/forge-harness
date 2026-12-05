@@ -592,10 +592,13 @@ out=$(python3 "$PROBE" z14.py --list 2>&1)
 grep -qF '[is not→is]' <<<"$out" && grep -qF '[<→<=] if a is not None and a<=b:' <<<"$out" && grep -qF '[return 1→return 0]' <<<"$out" && grep -qF '[SystemExit(2)→SystemExit(0)]' <<<"$out" ; chk $? "Z14b python: 'is not', unspaced 'a<b', 'return 1', 'SystemExit(2)' are mutated"
 # Z15 — the baseline lane turns the subject into a directory → restore failed, said as such (3)
 cp age.sh z15.sh
+bk15i=$(ibkpath z15.sh)   # captured BEFORE the run: the lane replaces z15.sh with a directory, so its inode key cannot be computed after
+_z15had=0; { [ -e "$bk15i" ] || [ -L "$bk15i" ]; } && _z15had=1   # a record already at the key just before the run is not this lane's
 printf 'rm -f z15.sh; mkdir z15.sh\nexit 0\n' > lane_z15.sh
 out=$(python3 "$PROBE" z15.sh lane_z15.sh --timeout 30 2>&1); rc=$?
 [ "$rc" -eq 3 ] && grep -q 'RESTORE FAILED' <<<"$out" ; chk $? "Z15 a baseline that replaces the subject with a directory → 3 «restore failed», not a traceback rc 1"
 rmdir z15.sh 2>/dev/null; bk=$(bkpath z15.sh); [ -f "$bk" ] && cp "$bk" z15.sh && rm -f "$bk"
+[ "$_z15had" = 0 ] && ! _mp_pre_has "$bk15i" && rm -f "$bk15i"   # this lane's own inode-key backup only (absent just before the run and at PREFLIGHT) — never a wildcard (left behind every run before 2026-12-06)
 # Z16 — the lane cannot start (interpreter missing) → 2, subject untouched, no leftover
 cp age.sh z16.sh; h0=$(sha_of z16.sh)
 printf '#!/nonexistent/interp\nexit 0\n' > lane_z16.sh
