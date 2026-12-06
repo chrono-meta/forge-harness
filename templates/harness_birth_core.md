@@ -15,7 +15,8 @@ name alone ("you are a reviewer") is not a purpose.
 ## 2. When unsure
 One explicit rule: when evidence is missing, **mark it** (e.g. `확인 필요` / `UNVERIFIED`) and say
 what would settle it. Never guess, never round toward "looks fine", never state an unchecked fact
-as true or false.
+as true or false. When sources disagree on a fact, do not pick one: say which source says what,
+and what or who would settle it — the newest file does not settle it by itself.
 
 ## 3. Calibration without a script — create `calibration/`
 - **Inputs and answers live apart.** `calibration/inputs/` holds one small, realistic good example
