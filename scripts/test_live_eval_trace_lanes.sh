@@ -20,6 +20,8 @@
 #   TR18 revert probe: an inventory without plugins turns TR14 back to comparable → TR14 would be red
 #   TR23 the INVALID reason names the elements not in every arm (mcp · plugin · two versions), full lists kept; TR15 has none
 #   TR24 revert probe: surface_diff → '' drops the named plugin → TR23 would be red
+#   TK1 cost: a result event with usd=0 / turns=0 prints 0 (recorded zero) while an absent key prints MISSING; no result event → rc 3
+#   TK2 revert probe: a cost_line that defaults absent keys to 0 turns TK1 red
 set -u
 . "$(dirname "${BASH_SOURCE[0]}")/fixture_guard_lib.sh"   # scrub inherited GIT_* env first (#1088); TR19's fixture names `git status` as data
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -408,7 +410,23 @@ PY
 [ "$rxb" = "UNCALIBRATED 2 True ['PASS']" ] && ok "RX1b three silent regression probes are still a RUN-BLACKOUT when a capability probe matched" \
   || bad "RX1b blackout with a capability probe: $rxb"
 
-[ $((pass + fail + skipped)) -eq 31 ] || bad "lane count $pass passed + $fail failed + $skipped skipped != 31 — a case did not run"
+# TK1-TK2 cost axis (2026-11-30, AQ-20261112-3): recorded zero vs absent key — the pair this axis exists to keep apart
+printf '{"type":"result","result":"x","duration_ms":5,"num_turns":0,"total_cost_usd":0,"usage":{"output_tokens":3}}\n' > "$T/c1.jsonl"
+printf '{"type":"assistant","message":{"content":[]}}\n' > "$T/c0.jsonl"
+c1=$(python3 "$HERE/live_eval_trace.py" cost "$T/c1.jsonl"; echo "rc=$?"); c0=$(python3 "$HERE/live_eval_trace.py" cost "$T/c0.jsonl"; echo "rc=$?")
+[ "$c1" = "wall_ms=5 turns=0 in_tok=MISSING cache_write_tok=MISSING cache_read_tok=MISSING out_tok=3 usd=0
+rc=0" ] && [ "$c0" = "result=MISSING
+rc=3" ] && ok "TK1 cost: recorded 0 stays 0, absent key says MISSING, no result event → rc 3" || bad "TK1 cost: [$c1] [$c0]"
+mkdir -p "$T/mutc"; sed "s/v = v.get(k) if isinstance(v, dict) else None/v = v.get(k, 0) if isinstance(v, dict) else 0/" "$HERE/live_eval_trace.py" > "$T/mutc/live_eval_trace.py"
+if cmp -s "$HERE/live_eval_trace.py" "$T/mutc/live_eval_trace.py"; then bad "TK2 revert probe: mutation did not apply (anchor moved)"
+else mc=$(python3 "$T/mutc/live_eval_trace.py" cost "$T/c1.jsonl"); mrc=$?
+  # a crashed mutant prints nothing, which would also lack MISSING — require it ran and printed the zero it defaults to
+  case "$mrc:$mc" in 0:*MISSING*) bad "TK2 revert probe: zero-default mutant still printed MISSING ($mc)" ;;
+    0:*in_tok=0\ *) ok "TK2 revert probe: a zero-default cost_line drops MISSING → TK1 would be red" ;;
+    *) bad "TK2 revert probe: mutant did not run as expected (rc=$mrc, out=[$mc])" ;; esac
+fi
+
+[ $((pass + fail + skipped)) -eq 33 ] || bad "lane count $pass passed + $fail failed + $skipped skipped != 33 — a case did not run"
 if [ "$skipped" -gt 0 ]; then
   echo "live_eval_trace lanes: $pass passed, $fail failed, $skipped skipped (named, not a pass)"
 else
