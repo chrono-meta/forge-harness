@@ -384,6 +384,12 @@ as a factual claim.
   pair the known-pair ran on; n+12)
 - If either is absent, the output carries the literal token `UNCALIBRATED`
   (check class: **mandatory-pass** — grep the report for the label)
+- **If the instrument is a lane, gate or check verified by reverting what it guards** (revert probe,
+  mutant pass): the report carries one line of counts, not just «it went red» —
+  `mutants n=<reverted> · detected <k>/<n> · controls n=<clean inputs> · false-alarm <j>/<m>`.
+  A missing count is written `not run`, never left out (check class: **mandatory-pass**: the line
+  is there with all four counts; whether those counts are enough stays a judgment. Source:
+  absorption-queue row AQ-20261207-1)
 - Adversarial pairing for the judged part ("is this instrument valid for this corpus?"): the
   known-negative **is** the adversarial case — it is chosen to be one the instrument should *not* flag,
   so a flag there is a refutation, not a finding.
