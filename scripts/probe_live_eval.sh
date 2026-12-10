@@ -90,6 +90,12 @@ LIB="$REPO_ROOT/scripts/probe_live_eval_lib.py"
 # without spawning a live session. No-op when unset — default behavior is unchanged.
 SIM_RUNNER="${FH_SIM_RUNNER_BIN:-$REPO_ROOT/scripts/sim_isolated_run.sh}"
 
+# Pin the plugin list every arm sees (2026-12-11). The built-in plugin cc-plugin-easel@builtin shows up in
+# some arms' init plugin list and not others (nondeterministic since 2026-12-05), which made the nightly
+# report INVALID-COMPARISON. Measured 2026-12-11: with this settings file the init line had easel 0/2,
+# the control without it 2/2. FH_LIVE_ARM_SETTINGS overrides the path; set to the empty string = no --settings.
+if [ "${FH_LIVE_ARM_SETTINGS+set}" = set ]; then ARM_SETTINGS="$FH_LIVE_ARM_SETTINGS"; else ARM_SETTINGS="$REPO_ROOT/scripts/live_eval_arm_settings.json"; fi
+
 # ── file-header constant — the "문턱" the design brief calls for. Change here, not per-invocation. ──
 # 🟢 MEASURED BASIS (2026-09-29) — the value is unchanged; what changed is that it now has one.
 #    Nightly pass_rate since the roster was fixed at 12 probes (09-19 … 09-29, 11 nights):
@@ -287,6 +293,7 @@ while IFS= read -r id; do
   # extra tools (probes_live.yaml `extra_tools:`, Skill/Agent only) go to EVERY arm of this probe, so primary and
   # control are offered the same tools; absent file = the observe set only
   XT=(); [ -f "$SPEC_DIR/$id.extra_tools.txt" ] && XT=(--extra-tools "$(cat "$SPEC_DIR/$id.extra_tools.txt")")
+  [ -n "$ARM_SETTINGS" ] && XT+=(--settings "$ARM_SETTINGS")   # same plugin pin for primary, control, control_b
   probe_out="$OUTDIR/$id"
   mkdir -p "$probe_out"
 

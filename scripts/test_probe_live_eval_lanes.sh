@@ -1228,6 +1228,35 @@ ARGV_LOG="$T/xt_argv.log"; : > "$ARGV_LOG"
 xt_got=$(sort "$ARGV_LOG" | tr '\n' ';')
 _lane XT2 extra-tools "G-ROUTE-01 primary and control both get Skill,Agent; G-GREET-01 gets none" \
   "G-GREET-01 control -;G-GREET-01 primary -;G-ROUTE-01 control Skill,Agent;G-ROUTE-01 primary Skill,Agent;" "$xt_got"
+# ES1/ES2 — every arm (primary, control, control_b) gets the same --settings pin that disables the nondeterministic
+#     built-in plugin cc-plugin-easel@builtin (INVALID-COMPARISON 2026-12-05..; measured 2026-12-11). ES2 = the override
+#     FH_LIVE_ARM_SETTINGS='' passes no --settings (control for the stub recording).
+cat > "$STUBROOT/fake_sim_settings.sh" <<'FAKESET'
+#!/usr/bin/env bash
+arm=""; out=""; st="-"
+while [ $# -gt 0 ]; do
+  case "$1" in --arm) arm="$2"; shift 2 ;; --out) out="$2"; shift 2 ;; --settings) st="$2"; shift 2 ;; *) shift ;; esac
+done
+mkdir -p "$out"; echo "stub" > "$out/${arm}_r1.txt"
+echo "$(basename "$out") $arm $st" >> "$FH_FAKESIM_ARGV"
+exit 0
+FAKESET
+chmod +x "$STUBROOT/fake_sim_settings.sh"
+ES1_LOG="$T/es1_argv.log"; : > "$ES1_LOG"
+( cd "$RR" && env -u FH_LIVE_ARM_SETTINGS FH_SIM_RUNNER_BIN="$STUBROOT/fake_sim_settings.sh" FH_FAKESIM_ARGV="$ES1_LOG" \
+    bash "$RR/scripts/probe_live_eval.sh" --ids G-ZZ-01 --model sonnet --no-evidence --out "$T/es1_run" --report-out "$T/es1_report.md" ) >/dev/null 2>&1
+es1_arms=$(awk '{print $2}' "$ES1_LOG" | sort | tr '\n' ',')
+es1_files=$(awk '{print $3}' "$ES1_LOG" | sort -u)
+es1_ok=no
+if [ "$(printf '%s\n' "$es1_files" | wc -l | tr -d ' ')" = 1 ] && [ -f "$es1_files" ] \
+   && python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); sys.exit(0 if d.get("enabledPlugins",{}).get("cc-plugin-easel@builtin") is False else 1)' "$es1_files" 2>/dev/null; then es1_ok=yes; fi
+_lane ES1 arm-settings "primary, control and control_b all get --settings = an existing file that disables cc-plugin-easel@builtin" \
+  "control,control_b,primary,+yes" "${es1_arms}+${es1_ok}"
+ES2_LOG="$T/es2_argv.log"; : > "$ES2_LOG"
+( cd "$RR" && FH_LIVE_ARM_SETTINGS='' FH_SIM_RUNNER_BIN="$STUBROOT/fake_sim_settings.sh" FH_FAKESIM_ARGV="$ES2_LOG" \
+    bash "$RR/scripts/probe_live_eval.sh" --ids G-ZZ-01 --model sonnet --no-evidence --out "$T/es2_run" --report-out "$T/es2_report.md" ) >/dev/null 2>&1
+_lane ES2 arm-settings "FH_LIVE_ARM_SETTINGS='' passes no --settings to any arm (3 arms ran, all '-')" \
+  "control,control_b,primary,+-" "$(awk '{print $2}' "$ES2_LOG" | sort | tr '\n' ',')+$(awk '{print $3}' "$ES2_LOG" | sort -u | tr '\n' ' ' | sed 's/ $//')"
 
 if [ "$FAIL" -ne 0 ]; then
   echo "RESULT: REGRESSION"

@@ -278,6 +278,7 @@
     "scripts/probe_live_eval_lib.py",
     "scripts/live_eval_matrix.py",
     "scripts/live_eval_trace.py",
+    "scripts/live_eval_arm_settings.json",
     "scripts/proposal_hook.sh",
     "scripts/psa_probe_capability.sh",
     "scripts/psa_scan_lib.sh",
