@@ -5813,3 +5813,146 @@
   purpose: independence
   task: cartridge public export — blind soul restatement ×2 (round 1 GUESS cells, line rewritten; round 2 RESTATABLE), one isolated attack round on the builder and lane (A=3 · B=9), one grounding audit of EXPORT.md and the public README (1 unsupported claim, reworded)
   lease: subagent standing request (operator 2026-11-11 → 2027-02-11)
+- date: 2026-11-20
+  session: c141cffa-child (qasp discussion)
+  agent: claude -p (fresh headless session, no tools, empty MCP config)
+  model: sonnet
+  purpose: blind load check for a rules-file split — does a fresh session see one sentence from each new rules file (treatment) and not see them when the files are removed (control); 8 short runs incl. 2 positive controls per run
+  output: done — treatment 4/4 sentences quoted verbatim + both positive controls, control 0/4 + both positive controls, planted false rule NOT_IN_CONTEXT in both; found that a fresh session run from a /private/tmp worktree loads no project instructions at all (ran from a home-folder path instead)
+  lease: operator 2026-11-20 «올려» (rules-file split PR); root governor asked for the blind check
+- date: 2026-11-21
+  session: c141cffa-child (qasp discussion)
+  agent: qa-junior-coldstart (project agent, Read/Glob only)
+  model: sonnet
+  purpose: cold-start read of a published-copy checkout (protected paths stripped) — follow the quickstart guide's sections in order and list blockers and dead links a first-day user would hit
+  output: done — 10 blockers and the dead-link list; spot-checked against the source (section numbering gap, stale example reference, success-line wording, missing service-name listing, trial wiki not pointed to)
+  lease: operator 2026-11-21 «계속해줘 문서작업이랑 개발작업 … 다 펼쳐보자» relayed by root; root allowed in-session subagents for exploration
+- date: 2026-11-24
+  session: 7ce75c66 (root)
+  agent: fh-meta:persona-innovator
+  model: sonnet
+  purpose: ideation — FoD first-run «!» moments for non-developer Mac users (ranked by felt value per build cost, each with a known-pair measure) + generic frames for team-wide adoption of a verification harness, with 3 external frontier signals; no company context sent
+  output: "tracks/_meta/innovator_fod_firstrun_2026-11-24.md (sha256 9b84711a; saved by root — agent had no Write tool) — 7 first-run candidates + 5 adoption frames + 3 opened external signals; root spot-check: FoD README L22 «규칙에 없는 방식…» matches verbatim; agent flagged its own unverified 97% figure; root keyword scan of FoD main daa0be7 tutorial files found no existing try-it step"
+  disposition: A1+A2 queued to fod-goal after the fail-open fix (screen change → merge asked in the morning); frames B + signals 1/3 sent to qasp-talk as context (93% only; Gallup labelled general-AI survey, not a qasp measurement); A3–A7 not forwarded
+  lease: operator 2026-11-24 «이노베이터도 꺼내써보면좋을듯»
+- date: 2026-11-25
+  session: 7ce75c66 (root)
+  agent: web-fetch
+  model: built-in web-fetch agent
+  purpose: read the Claude Ship (/ship) announcement page the operator linked (tracking query string dropped) and report steps, automation vs asking, settings, prerequisites, limits
+  output: report in-session — /ship pushes, opens a PR, runs Code Review and PR Steward; merge depends on repo branch rules; Team/Enterprise plan + GitHub; ZDR/HIPAA/CMEK orgs excluded; hooks/permission modes not stated on the page
+  lease: operator 2026-11-25 «이거봐봐 새로운 기능이 나왔대 /ship» (read request)
+- date: 2026-11-25
+  session: 7ce75c66 (root)
+  agent: web-fetch (resumed abc36ceac)
+  model: built-in web-fetch agent
+  purpose: read a LinkedIn short link the operator shared and report the claim, method, numbers (measured vs claimed), license
+  output: report in-session — open-sourced 3B multimodal decision model (embedding-based option scoring, ~42 ms/answer on one H200); speed and benchmark comparisons claimed without method or scores; license text and the two linked pages not read
+  lease: operator 2026-11-25 «이건 우리가쓸만할까» (read request)
+- date: 2026-11-25
+  session: 7ce75c66 (root)
+  agent: general-purpose
+  model: sonnet
+  purpose: known-pair measurement of an open 3B decision model against local Ollama models (gemma3:4b, qwen3:30b) on this Mac — license read first, sealed prereg, scorer control, relevance + destructive-command yes/no tasks; measure only
+  output: pending — tracks/_meta/decide_model_ab_2026-11-25/
+  lease: operator 2026-11-25 «재보자»; work session could not start over Remote Control, so run as a subagent under the standing dispatch request
+- date: 2026-11-25
+  session: 7ce75c66 (root)
+  agent: general-purpose
+  model: sonnet
+  purpose: video insights (yt-dlp transcript) — compare the video's method with the operator's current workflow; sort into already doing / doing differently / candidate; read and report only
+  output: pending — tracks/_meta/video_insights_2026-11-25_sHIo.md
+  lease: operator 2026-11-25 «여기는 내가이미하고있는방법인것같은데 그럼에도 배워올부분있는지보자»
+- date: 2026-11-25
+  session: 7ce75c66 (root)
+  agent: general-purpose
+  model: sonnet
+  purpose: independent survey of FH memory files — cluster recurring behaviors; classify each as covered / strengthen an existing skill / new skill candidate / stay a judgment rule; company names excluded from output
+  output: pending — tracks/_meta/memory_skill_survey_2026-11-25.md
+  lease: operator 2026-11-25 «그동안의 fh메모리를통해서 … 스킬로 만들어질부분이있었는지 또는 기존에이미있던스킬들 보강할부분있는지 조사도해줘»
+- date: 2026-11-25
+  session: 7ce75c66 (root)
+  agent: general-purpose (decision-model measurement, follow-up to the pending entry above)
+  model: sonnet
+  purpose: outcome record
+  output: "tracks/_meta/decide_model_ab_2026-11-25/RESULTS.md (7758d749; PREREG 117b63f0 sealed, untouched) — license allows local evaluation; scorer control PASS; relevance task UNMEASURED (label sheet has no filled verdicts); destructive-command task 60 items × 3 reps: decision model recall 22/30, FP 4, acc 0.80 vs gemma3:4b recall 30/30, FP 12, acc 0.80 → sealed rule NOT_USEFUL (direction only); root recomputed recall 22/30 and FP 4 from raw outputs"
+  disposition: reported to operator; weights + venv (~7.8 GB) left in the work folder, deletion asks
+- date: 2026-11-25
+  session: 7ce75c66 (root)
+  agent: fh-meta:hub-persona-auditor
+  model: sonnet
+  purpose: pre-publication persona read of the tech-blog draft (frozen 1a79ca76) as its three declared readers — where each gets lost, undefined jargon, takeaway vs the declared «배울 것», three-tier revisions
+  output: pending — scratchpad blog_review/persona/report.md
+  lease: operator 2026-11-25 «우리 기술블로그 글도 전반적으로 검토 시켜줘 … 대상페르소나 기반으로»
+- date: 2026-11-25
+  session: 7ce75c66 (root)
+  agent: general-purpose
+  model: sonnet
+  purpose: Korean prose / translationese / AI-tell review of the same frozen draft, calibrated on 3–5 real Korean company engineering blog posts (generic search queries only, no draft text sent out), using ko-tech-writer and the author's prior 14-item checklist
+  output: pending — scratchpad blog_review/korean/report.md
+  lease: same utterance («한국어 어순이나 표현에 충실한지, 흔히말하는 ai티가 없는지 한국형기술블로그들 참고하면서»)
+- date: 2026-11-25
+  session: 7ce75c66
+  agent: general-purpose
+  model: sonnet
+  count: 2
+  purpose: independence — blind graders for ctx_vs_soul_ab (14 anonymized answers vs sealed KEY, control answer included); two graders for inter-rater agreement
+  result: both graders matched the control exactly; cell agreement 182/196 (0.93) — RESULTS.md in tracks/_meta/ctx_vs_soul_ab_2026-11-25/
+- date: 2026-11-25
+  session: 7ce75c66
+  agent: general-purpose
+  model: sonnet
+  count: 2
+  purpose: independence — round-2 blind graders for ctx_vs_soul_ab (S1–S4 × 3 + control, same sealed KEY)
+- date: '2026-11-26 14:16'
+  session: 7ce75c66
+  agent: general-purpose
+  model: sonnet
+  purpose: context
+  task: FoD trusted-folders design memo (read-only research, memo in scratchpad)
+  operator_words: «ㅇㅇ 그래야지. 사람이 손으로 써놓는건 최악이야.»
+- date: '2026-11-26 14:31'
+  session: 7ce75c66
+  agent: general-purpose
+  model: sonnet
+  purpose: context
+  task: FoD autopilot redesign memo (read-only; ledger copies in scratchpad)
+  operator_words: «네가말한것도 그대로 ㄱㄱ» · «cod에서 아묻따 자동승인을 하게 두면서 … fh의 방법론을 녹이는거였어»
+- date: '2026-11-26 16:23'
+  session: 7ce75c66
+  agent: general-purpose
+  model: sonnet
+  purpose: context
+  task: FoD org ruleset pack design memo (read-only)
+  operator_words: «지금 시작해두면되지않을까. 사람과의 문답을 통해 … fod에서 돌아가기에 최적화한형태로 내놓는걸 도와주는거지»
+- date: 2026-11-30
+  agent: general-purpose (sonnet)
+  purpose: context — read external repo affaan-m/ECC read-only, compare to FH
+  outcome: report delivered; root spot-checked counts 328/72/99, MIT, v2.2.3, 18/18 all arms, push reminder passes, metrics writes — matched
+- date: 2026-11-30
+  agent: general-purpose (sonnet)
+  purpose: context — summarize ISTQB CT-GenAI syllabus PDF (no qasp context)
+  outcome: report delivered; 37 LOs, metrics p29-30, prompt 6 elements p19
+- date: '2026-12-03T19:31'
+  session: 7ce75c66
+  agent: general-purpose
+  model: sonnet
+  purpose: independence
+  task: blog ch4 FoD claim audit (read-only)
+- ts: "2026-12-05T12:06:01Z"
+  agent: general-purpose
+  model: sonnet
+  purpose: context
+  task: "Qwen4-35B-A3B vs qwen3.8:27b scout classification on 4090 (prereg sealed, known-answer items)"
+  by: root 7ce75c66
+- ts: "2026-12-05T12:07:31Z"
+  agent: general-purpose
+  model: sonnet
+  purpose: context
+  task: "RV1 arm D: audit+install alibaba/open-code-review in scratch, adapter, CTRL smoke"
+  by: root 7ce75c66
+- date: "2026-12-09 22:37"
+  session: 7ce75c66
+  agent: general-purpose (sonnet)
+  purpose: "permission+context — qasp-dev install_hooks.sh worktreeConfig repair, PR only (operator 12-09 «추천대로 ㄱㄱ»)"
+  dispatch: background, company repo worktree, no cross-family
