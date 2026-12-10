@@ -45,3 +45,12 @@ repo/
 # outside the experiment folders (p3_contract_ab · p9_claim_withhold).
 # 🟥 residual: any future non-experiment directory named `home` under tracks/ will not be mirrored either.
 home/
+
+# 2026-12-10: app installer bundles (FoD intake .dmg / Windows .zip, 150-175 MB each) reached the store's
+# local history through tracks/_meta/fod_intake_*/ and a recovered VM dist/. GitHub refuses any file over
+# 100 MB (GH001), so one such file blocks every later push of the store. The bundles live in the hub;
+# their SHA256SUMS and README still travel. Measured before adding: 5 such files, all under fod_intake_*
+# or a recovered dist/, 0 other .dmg in tracks/.
+# 🟥 residual: name-level only. Any other file type over 100 MB is not caught here.
+*.dmg
+Friends-on-Desk-*.zip
