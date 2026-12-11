@@ -186,6 +186,17 @@ Gemini 3.8 Flash · Gemini 4 Hydrogen)가 읽었지만 «쓰다 · 세다 · 기
 > 計器/契機 하나뿐이라 「나머지 절반」이라 부를 것이 없다. 안 들어온 것은 아래 미측정 목록에
 > 이름으로 있다. 보정은 Step 2-a 의 정본 레인을 쓴다 — **이 절을 위해 픽스처를 새로 짓지 마라.**
 
+## §Step-1p-provenance
+
+**Record only — not a step of this skill.** A pre-draft step was tried on 2026-12-11 and **not** added to `SKILL.md`: an unproven step does not earn resident space (operator decision, same day).
+
+- **Source**: Felix Rieseberg, "The slop machine is a great editor", personal blog, 2026-12-04 — https://felixrieseberg.com/the-slop-machine-is-a-great-editor/ (reached via a Korean video summary; the original was read directly). Of its five sections, the last two (fresh-session editor read, named language techniques) are already here as Step 5 cold read and the Step 2 class table; only the first two (clarify thinking, compare outlines) were new.
+- **What was tried** (rebuilt, not copied; frozen text = `fixtures/predraft_ab/step_1p.md`): a five-cell thesis card (thesis · reader · why read · action after reading · evidence), each cell traced to the author's material or tagged `추정, 저자 확인 필요`; ≥3 skeptic objections, each with one recorded disposition, answers drawn only from the material; 2–4 outlines of different structure (reordering does not count; the venue skeleton from Step 1 is a candidate) with an end state checked against the card's action cell; a cold-read check of the reader's stated thesis/action against the card.
+- **Measurement** (`fixtures/predraft_ab/PREREG.md`, `RESULT.md`, `run_ab.py`): one variable, arm A = SKILL.md at 80bfb8e6, arm B = A + the step; n=4 drafts per arm, Sonnet 5.5, no tools, no author to ask; blind cold reader + blind grader, 3 judge reps per draft, median. Sealed by sha256 `2f375f94…` before any arm call — a hash seal, not a commit seal.
+- **Verdict: NOT SUPPORTED — ceiling.** Thesis 4.0 vs 4.0 (A already at maximum), action 3.5 vs 3.5. The instrument was alive: known positives KP/KP2 scored 1/1 and known negatives KN (off-topic) / KN2 (same topic, opposite thesis) 0/0, in a pre-seal calibration and again blinded in the run; 0 failed calls. B met the pre-registered adherence threshold (card and objection markers in 4/4 work logs, outline markers in 2/4 by regex; full compliance with the frozen procedure was not verified). So the grader separated the known pair, but this task did not discriminate the arms. The «lost points» count did not separate the known pair (6–7 on clean drafts) and was kept out of the verdict as UNCALIBRATED.
+- **Not measured**: the author-present setting (the source's premise), other topics and models, spoken and derived registers. Writer, reader and grader were all Sonnet.
+- **What a next attempt needs** before re-proposing the step: a harder topic whose thesis is buried deeper in the notes, multi-section documents, or reader-action criteria that arm A does not already max out — and, ideally, an arm with an author present. Re-run with `python3 fixtures/predraft_ab/run_ab.py <outdir> <n>`; arm A is read from git at `KTW_AB_BASE_REV` (default 80bfb8e6), so the comparison stays valid after this record lands.
+
 ## §Role-boundaries
 
 - `hub-persona-auditor` **에이전트** — 완성된 대외 초안의 **페르소나 감사**(검토). 이 스킬은
