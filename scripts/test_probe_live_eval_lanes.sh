@@ -1258,6 +1258,23 @@ ES2_LOG="$T/es2_argv.log"; : > "$ES2_LOG"
 _lane ES2 arm-settings "FH_LIVE_ARM_SETTINGS='' passes no --settings to any arm (3 arms ran, all '-')" \
   "control,control_b,primary,+-" "$(awk '{print $2}' "$ES2_LOG" | sort | tr '\n' ',')+$(awk '{print $3}' "$ES2_LOG" | sort -u | tr '\n' ' ' | sed 's/ $//')"
 
+# AO1-AO3 arm order (2026-12-11, arXiv:2612.15434 — record only). The report carries one «arm-order:» field
+#     listing the arms in the order their runner calls started. Known pair: the stub's own call log.
+# AO1 a probe with control_b: the field equals the stub-recorded call order (ES1 run above)
+ao1_want="arm-order: $(awk '{print $1":"$2}' "$ES1_LOG" | tr '\n' ' ' | sed 's/ $//')"
+_lane AO1 arm-order "field = stub-recorded call order (primary, control, control_b of G-ZZ-01)" \
+  "arm-order: G-ZZ-01:primary G-ZZ-01:control G-ZZ-01:control_b|yes" \
+  "$(grep '^arm-order:' "$T/es1_report.md")|$([ "$(grep '^arm-order:' "$T/es1_report.md")" = "$ao1_want" ] && echo yes || echo no)"
+# AO2 an arm that never started is not written: XT5's capability probe fails its primary (rc 2), so its control
+#     never runs — the field must match the stub's log and carry no G-ZZ-02:control
+ao2_got="$(grep '^arm-order:' "$T/xt5_report.md")"
+ao2_want="arm-order: $(awk '{print $1":"$2}' "$A5" | tr '\n' ' ' | sed 's/ $//')"
+_lane AO2 arm-order "a never-started arm is absent; field = stub call order across two probes" "yes+no-ctrl" \
+  "$([ -n "$ao2_got" ] && [ "$ao2_got" = "$ao2_want" ] && echo yes || echo no)+$(case "$ao2_got" in (*G-ZZ-02:control*) echo ctrl ;; (*) echo no-ctrl ;; esac)"
+# AO3 exactly one field per report, appended after the scored table (record only: no verdict row below it)
+_lane AO3 arm-order "one arm-order line, after every scored table row" "1+after" \
+  "$(grep -c '^arm-order:' "$T/es1_report.md")+$(awk '/^\| /{t=NR} /^arm-order:/{a=NR} END{print (a>t?"after":"before")}' "$T/es1_report.md")"
+
 if [ "$FAIL" -ne 0 ]; then
   echo "RESULT: REGRESSION"
   exit 1

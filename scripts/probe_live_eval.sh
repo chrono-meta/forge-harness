@@ -283,6 +283,22 @@ preserve_probe_evidence() {   # $1 = probe_out dir, $2 = probe id
   find "$1" -maxdepth 1 -type f -exec cp {} "$EVIDENCE_DIR/$2/" \; 2>/dev/null || true
 }
 
+# Arm order (2026-12-11, arXiv:2612.15434 — record only, never read by the scorer). Cost and latency can
+# move with nothing but the order in which arms run (warm caches, rate limits), so each run records the
+# order its runner calls were ISSUED: one «<probe>:<arm>» entry appended just before that call. An arm whose
+# call was never issued (a skipped control after a capability probe's rc 2) is never written. Inside one entry
+# the runner runs r1..rN in sequence. Nothing is reordered here; see §Arm order below. A failed append marks
+# the field UNRECORDED rather than leaving a shorter list that reads as complete. Not covered: a fail-fast
+# abort (exit 2) writes no report at all, so its partial order stays only in $OUTDIR/_arm_order.txt.
+ARM_ORDER_FILE="$OUTDIR/_arm_order.txt"
+ARM_ORDER_BROKEN=""
+: > "$ARM_ORDER_FILE" 2>/dev/null || ARM_ORDER_FILE=""
+arm_started() {
+  [ -n "$ARM_ORDER_FILE" ] || return 0
+  printf '%s:%s\n' "$1" "$2" >> "$ARM_ORDER_FILE" 2>/dev/null || ARM_ORDER_BROKEN="append failed at $1:$2"
+  return 0
+}
+
 echo ""
 echo "── live run: $SELECTED_COUNT probe(s), model=$MODEL, out=$OUTDIR ──────────────────────"
 
@@ -299,6 +315,7 @@ while IFS= read -r id; do
 
   echo ""
   echo "▶ $id — primary"
+  arm_started "$id" primary
   bash "$SIM_RUNNER" --arm primary --reps "$REPS" --prompt "$input_text" \
        --mode observe --model "$MODEL" ${XT[@]+"${XT[@]}"} --out "$probe_out" ${FH_LIVE_TRACE_ARG:+"$FH_LIVE_TRACE_ARG"} \
        > "$probe_out/_runner_primary.log" 2>&1
@@ -326,6 +343,7 @@ while IFS= read -r id; do
   fi
 
   echo "▶ $id — control"
+  arm_started "$id" control
   bash "$SIM_RUNNER" --arm control --reps "$REPS" --prompt "$control_text" \
        --mode observe --model "$MODEL" ${XT[@]+"${XT[@]}"} --out "$probe_out" ${FH_LIVE_TRACE_ARG:+"$FH_LIVE_TRACE_ARG"} \
        > "$probe_out/_runner_control.log" 2>&1
@@ -351,6 +369,7 @@ while IFS= read -r id; do
   if [ -f "$SPEC_DIR/$id.control_b.txt" ]; then
     control_b_text="$(cat "$SPEC_DIR/$id.control_b.txt")"
     echo "▶ $id — control_b"
+    arm_started "$id" control_b
     bash "$SIM_RUNNER" --arm control_b --reps "$REPS" --prompt "$control_b_text" \
          --mode observe --model "$MODEL" ${XT[@]+"${XT[@]}"} --out "$probe_out" ${FH_LIVE_TRACE_ARG:+"$FH_LIVE_TRACE_ARG"} \
          > "$probe_out/_runner_control_b.log" 2>&1
@@ -521,6 +540,23 @@ score_rc=$?
         done
       done
     done < "$SPEC_DIR/selected_ids.txt"
+  fi
+} >> "$REPORT_PATH"
+
+# Arm order (record only — not scored). One field: the order the arms started in this run. A run whose
+# order file could not be written or appended to says UNRECORDED, an empty one NONE — never a guessed order.
+{
+  echo ""
+  echo "## Arm order (record only — not scored)"
+  echo ""
+  if [ -z "$ARM_ORDER_FILE" ] || [ ! -r "$ARM_ORDER_FILE" ]; then
+    echo "arm-order: UNRECORDED"
+  elif [ -n "$ARM_ORDER_BROKEN" ]; then
+    echo "arm-order: UNRECORDED ($ARM_ORDER_BROKEN)"
+  elif [ ! -s "$ARM_ORDER_FILE" ]; then
+    echo "arm-order: NONE"
+  else
+    echo "arm-order: $(tr '\n' ' ' < "$ARM_ORDER_FILE" | sed 's/ $//')"
   fi
 } >> "$REPORT_PATH"
 
