@@ -400,7 +400,7 @@ fi
 # fh-gate review stage + execution layer (2026-11-19): the built-in /code-review is the default reviewer on
 # the claude backend, its findings carried as labelled; E0 scanners and E1 target lanes run in a copy. Both
 # suites are token-free (stub backends, scratch repos) and ship with the package, as the gate does.
-for _fhg_lane in scripts/test_fh_gate_defaults_lanes.sh scripts/test_fh_gate_exec_lanes.sh scripts/test_fh_gate_fusion_lanes.sh scripts/test_fh_gate_absorb_lanes.sh; do
+for _fhg_lane in scripts/test_fh_gate_defaults_lanes.sh scripts/test_fh_gate_exec_lanes.sh scripts/test_fh_gate_fusion_lanes.sh scripts/test_fh_gate_absorb_lanes.sh scripts/test_fh_gate_envelope_variants_lanes.sh; do
   if [ -f "$_fhg_lane" ]; then
     bash "$_fhg_lane" || fail=1
   else
