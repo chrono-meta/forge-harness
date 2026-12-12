@@ -98,6 +98,49 @@ FRESH (<threshold):
   - fh-closed-loop-principle.md [feedback, 7d] — skip
 ```
 
+### Step 2-b — Undated model measurements (count only)
+
+Age by type does not see a second kind of drift: a memory that records how a named model behaved (a
+pass rate, a `k/n`, an `n=`) stays true only for that model generation, and the reader cannot tell
+which generation it was without the date it was measured. Count those entries; change nothing.
+
+An entry is counted when (a) the file has a measurement token, (b) at least one line names a model, and
+(c) **no** line that names a model also carries an ISO date, and no line of the file starts with
+`measured_at:`. A date only on other lines (a session link, `modified:`) does not count, because it
+does not say when the model was measured.
+
+```bash
+M='\b(opus|sonnet|haiku|fable|gemini|codex)\b|\b(gpt-?[0-9]|claude-(opus|sonnet|haiku|fable))'
+X='(\bn=[0-9]|\b[0-9]+/[0-9]+\b|\breps?\b|측정|\bmeasured\b|[0-9]%)'
+D='20[0-9]{2}-[0-9]{2}-[0-9]{2}'
+[ -n "${ZSH_VERSION:-}" ] && setopt NULL_GLOB   # zsh aborts on an empty root otherwise
+UNDATED=0
+for ROOT in "$HOME"/.claude/projects/*/memory "$PWD/memory"; do   # the Step-1 roots
+  [ -d "$ROOT" ] || continue
+  for f in "$ROOT"/*.md; do
+    [ -e "$f" ] || continue
+    case "$f" in */MEMORY.md) continue;; esac
+    grep -qiE "$M" "$f" && grep -qiE "$X" "$f" || continue
+    grep -qE '^[[:space:]]*measured_at:' "$f" && continue
+    grep -iE "$M" "$f" | grep -qE "$D" && continue
+    UNDATED=$((UNDATED+1)); echo "UNDATED-MODEL-MEASUREMENT $f"
+  done
+done
+echo "undated_model_measurements: $UNDATED"
+```
+
+Report the count and the file list under the Step 4 summary. **Report only**: no entry is archived,
+edited or re-verified because of this count, and the skill sets no rule for when a model change makes
+an entry stale — that criterion is the operator's call. The count is word matching and an upper bound,
+not a verdict: (a) and (b) are tested per file, so a model aside next to an unrelated `80%` or `12/12`
+is counted; a model and its date on adjacent lines of one paragraph is counted; a date on the model's
+line that is not the measurement date (a session link) hides the entry; a model the list does not name
+(`o3`, `llama`, `qwen`) is missed.
+(Measured 2026-12-12 over 605 entries, bash and zsh alike: 126 match (a)+(b), 54 of them undated by
+(c). Known pair: a fixture naming Sonnet with `3/3` and a date on the same line → not counted; the same
+line without the date → counted; `measured_at:` present, no model named, and «sonnets»/«opuscule» → not
+counted.)
+
 ### Step 3 — Re-verify Stale Entries
 
 **Evidence pointer first.** An entry may carry `metadata.evidence:` — one line naming the narrowest source of
@@ -158,6 +201,7 @@ printf '%s\n' \
   "orphans_indexed: ${ORPHANS}" \
   "merged: ${MERGED}" \
   "drifted: ${DRIFTED}" \
+  "undated_model_measurements: ${UNDATED:?Step 2-b not run}" \
   "hard_deleted: ${HARD_DELETED}" \
   '---' \
   > "tracks/_meta/memory_hygiene_$(date +%Y-%m-%d).md"
@@ -193,7 +237,8 @@ existence is what arms the 7-day cadence guard, so a placeholder log suppresses 
   no-LLM pre-pass that the judged Step 3 re-verify sits on top of — order preserved: mechanical roster
   first, judged re-verify second).
 - **Feedback type**: Never auto-modify feedback rules — flag only.
-- **Simplification guard**: If 0 stale entries found, output one line "memory-hygiene: all fresh" and exit.
+- **Simplification guard**: If 0 stale entries found, output one line "memory-hygiene: all fresh", still
+  run Step 2-b and Step 5, then exit.
 - **FH online advantage**: Unlike offline harnesses, FH can re-verify external references live.
   Use this — don't skip external checks.
 
@@ -203,6 +248,8 @@ existence is what arms the 7-day cadence guard, so a placeholder log suppresses 
 |---|---|
 | Step 1~5 complete, every memory root reported `EXISTS(n=…)` or `ABSENT` | **mandatory-pass** |
 | Staleness roster output (Step 2 = mechanical no-LLM pre-pass), with `AGE-UNKNOWN` entries listed separately and not as FRESH | **measured** (age from `metadata.modified` / mtime, not recall) |
+| Step 2-b count printed as `undated_model_measurements: <n>` with its file list | **measured** (the grep in Step 2-b, not recall) |
+| Step 4 proposals name no Step 2-b file unless Step 2 already marked it STALE | **mandatory-pass** |
 | Re-verification run for all STALE entries | **mandatory-pass** |
 | Each re-verified entry's verdict (VERIFIED / DRIFTED) is correct | **judged** — adversarial pairing: `fh-meta:fact-checker` re-greps the hub for the same claim; any disagreement downgrades the entry to DRIFTED (no judge-only PASS) |
 | User gate presented and responded to (y/N per item) | **mandatory-pass** |
