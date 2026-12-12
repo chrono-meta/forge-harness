@@ -248,8 +248,10 @@ fi
 #     half-fix shape, and these three pinned numbers are what surfaced it.
 #   +G-ROUTE-01 — 2026-11-25: a routing probe (rate: excluded — scored in its own section, not in pass_rate), so
 #     12 -> 13 selected and 32 -> 33 probes.md rows; excluded stays 20.
+#   +G-GATE-10 — 2026-12-11: a static gate row (no typed utterance → NO-UTTERANCE), so selected stays 13,
+#     33 -> 34 probes.md rows and 20 -> 21 excluded.
 _lane S2 select-guard "selected count == 13 (12 + G-ROUTE-01, 2026-11-25)" "13" "$sel_count"
-_lane S3 select-guard "excluded count == 20 (33 probes.md rows - 13 selected)" "20" "$exc_count"
+_lane S3 select-guard "excluded count == 21 (34 probes.md rows - 13 selected)" "21" "$exc_count"
 
 # S7/S8: the two newly-covered rows must actually be IN the selection, and the state-excluded row
 # must carry its OWN reason rather than the generic utterance-shape one. Counting alone would pass
