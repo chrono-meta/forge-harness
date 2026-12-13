@@ -54,3 +54,11 @@ home/
 # 🟥 residual: name-level only. Any other file type over 100 MB is not caught here.
 *.dmg
 Friends-on-Desk-*.zip
+
+# 2026-12-14 (operator «p3 폴더는 동기화에서 빼줘»): the finished P-series experiment folder. The hub copy holds
+# 839,418 files (18 GB, mostly runner trees); after the entries above 14,191 still travel, and the store already
+# carries 13,791 tracked files of it. Measured before adding: newest file in it 2026-11-13, 0 files changed since
+# 2026-11-15, so the mirror loses nothing current. The sync is append-only (no --delete): the store's copy stays.
+# 🟥 residual: a new file written under tracks/_meta/p3_contract_ab/ will no longer reach the store — move a record
+# you want mirrored to another folder. Any other directory named p3_contract_ab/ is skipped too — measured 16 others, all inside logs/ (already excluded) or inside this folder itself.
+p3_contract_ab/
