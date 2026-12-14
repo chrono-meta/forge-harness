@@ -556,6 +556,46 @@ rm -f "$ST"
 qout="$(run --quiet 2>/dev/null)"   # captured, not piped: grep -q closing early is SIGPIPE under pipefail
 printf '%s\n' "$qout" | grep -q 'no completed-pass stamp yet'; chk $? "--quiet without a stamp announces the full pass"
 
+echo "── L-SIG a signal ends the run (2026-12-14: TERM trap returned, timeout 30 did not stop a 20-min dry run) ──"
+# Deterministic, not speed-based: a stub `cmp` on PATH logs each call and sleeps 2s, so 20 compares
+# need >=40s whatever the machine. A run that ignores TERM keeps calling the stub after the signal;
+# a run that honours it stops within a stub's sleep. (codex R1: a file-count fixture flakes on fast CI.)
+new_env lsig
+python3 - "$HUB" "$BEX" <<'PY'
+import os, sys, time
+hub, be = sys.argv[1], sys.argv[2]
+t = time.time() + 100
+for i in range(20):
+    open(f"{hub}/tracks/_meta/c{i}.md", "w").write("same\n")
+    p = f"{be}/tracks-meta/c{i}.md"; open(p, "w").write("same\n"); os.utime(p, (t, t))
+PY
+STUB="$ENV_DIR/stubbin"; mkdir -p "$STUB"; CALLS="$ENV_DIR/cmp_calls"; : > "$CALLS"
+REALCMP="$(command -v cmp)"
+printf '#!/bin/sh\necho x >> "%s"\nsleep 2\nexec "%s" "$@"\n' "$CALLS" "$REALCMP" > "$STUB/cmp"; chmod +x "$STUB/cmp"
+# No `timeout` (absent on stock macOS — codex R2) and no fixed deadline from launch (a loaded runner
+# could signal before the first compare — codex R2): start in the background, wait until the stub has
+# logged its first call, THEN send TERM and time only from the signal to the exit.
+HOME="$FAKEHOME" HUB_DIR="$HUB" BE_DIR="$BEX" PATH="$STUB:$PATH" bash "$SCRIPT" --no-git >/dev/null 2>&1 &
+spid=$!
+for _ in $(seq 1 300); do [ -s "$CALLS" ] && break; sleep 0.1; done
+calls_at_signal=$(wc -l < "$CALLS" | tr -d ' ')
+t0=$(date +%s); kill -TERM "$spid" 2>/dev/null; wait "$spid"; rc=$?
+took=$(( $(date +%s) - t0 )); calls=$(wc -l < "$CALLS" | tr -d ' ')
+[ "$calls_at_signal" -ge 1 ]; chk $? "CONTROL: TERM was sent only after the run reached the stubbed compare (calls=$calls_at_signal)"
+[ "$rc" = "143" ] && [ "$took" -le 5 ] && [ "$calls" -le 2 ]; chk $? "TERM stops the run (rc=$rc, ${took}s after the signal, compares=$calls of 20)"
+[ ! -f "$HUB/tracks/_meta/.sync_from_be_stamp.marker" ]; chk $? "a signalled run writes no stamp"
+ls "$HUB/tracks/_meta"/.sync_from_be_stamp.next.* >/dev/null 2>&1; [ $? -ne 0 ]; chk $? "and leaves no stamp candidate"
+
+echo "── L-NEWLIST only the 20 printed companion-only names are kept; the count covers all ──"
+new_env lnew
+mkdir -p "$BEX/tracks-meta/only"
+for i in $(seq 1 25); do printf 'x\n' > "$BEX/tracks-meta/only/f$i.txt"; done
+nout="$(run --dry-run 2>&1)"
+printf '%s\n' "$nout" | grep -q '25 file(s) exist in the companion but not here'; chk $? "count line names all 25"
+[ "$(printf '%s\n' "$nout" | grep -c '^    tracks/_meta/only/f')" = "20" ]; chk $? "exactly 20 names listed"
+printf '%s\n' "$nout" | grep -q '… and 5 more'; chk $? "remainder line says 5 more"
+printf '%s\n' "$nout" | grep -q 'Broken pipe'; [ $? -ne 0 ]; chk $? "no broken-pipe error from the listing"
+
 echo ""
 echo "════ lanes: $PASS passed · $FAIL failed ════"
 [ "$FAIL" -eq 0 ] || exit 1
