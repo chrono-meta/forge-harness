@@ -286,7 +286,14 @@ _sfb_cleanup() {
   [ -n "$_STAMP_NEXT" ] && rm -f "$_STAMP_NEXT" 2>/dev/null
   return 0
 }
-trap '_sfb_cleanup' EXIT HUP INT TERM
+# A signal must END the run after cleanup. The first version listed HUP/INT/TERM in the same trap as
+# EXIT, and since the handler returns 0 the script carried on — the `timeout 30` in sync-to-be.sh sent
+# TERM and the dry run kept going for 20 minutes (2026-12-14). 128+N is the shell's own signal status;
+# the EXIT trap still runs on the way out, and no completed-pass stamp is written (that `mv` is below).
+trap '_sfb_cleanup' EXIT
+trap '_sfb_cleanup; exit 129' HUP
+trap '_sfb_cleanup; exit 130' INT
+trap '_sfb_cleanup; exit 143' TERM
 
 _write_atomic() {   # $1 = source file, $2 = destination path  → 0 ok, 1 failed (dest untouched)
   local src="$1" dst="$2" tmp="$2.sfb.$$.marker" mode=""
@@ -499,7 +506,11 @@ pull_dir() {   # $1 = companion (source) dir, $2 = hub (destination) dir, $3 = l
         # a "NOT created" heading reported files that had just been created — the count was right
         # and the list was a lie, which is worse than either alone. (Caught 2026-08-02 by checking
         # the filesystem instead of believing the summary.)
-        N_SKIP_NEW=$((N_SKIP_NEW+1)); NEW_LIST="$NEW_LIST    $label/$rel
+        # Only the first 20 are ever printed (`head -20` below), so only those are kept. Appending every
+        # name made the string grow with each file and the loop quadratic: 64k companion-only files took
+        # the dry run to 20 minutes (2026-12-14). The count still covers every file.
+        N_SKIP_NEW=$((N_SKIP_NEW+1))
+        [ "$N_SKIP_NEW" -le 20 ] && NEW_LIST="$NEW_LIST    $label/$rel
 "
       fi
       continue
