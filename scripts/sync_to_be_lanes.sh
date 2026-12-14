@@ -866,6 +866,32 @@ else
   fi
 fi
 
+echo "── L-SIG a signal ends the run and releases the lock (2026-12-14: the trap returned, a killed sync kept going) ──"
+# Deterministic: a stub `rsync` on PATH logs each call and sleeps 3s. TERM is sent only after its first
+# call, and time is measured from the signal, so machine speed decides neither side.
+new_env lsig
+# Eight extra tracks (FH_BE_TRACKS_FILE) give the run >=10 rsync calls, so a run that ignores TERM
+# makes many more calls after the signal than one that honours it.
+: > "$ENV_DIR/tracks.list"
+for d in t1 t2 t3 t4 t5 t6 t7 t8; do mkdir -p "$HUB/tracks/$d"; printf 'x\n' > "$HUB/tracks/$d/f.md"; echo "$d" >> "$ENV_DIR/tracks.list"; done
+STUB="$ENV_DIR/stubbin"; mkdir -p "$STUB"; CALLS="$ENV_DIR/rsync_calls"; : > "$CALLS"
+REALRSYNC="$(command -v rsync || echo /usr/bin/rsync)"
+printf '#!/bin/sh\necho x >> "%s"\nsleep 3\nexec "%s" "$@"\n' "$CALLS" "$REALRSYNC" > "$STUB/rsync"; chmod +x "$STUB/rsync"
+# rmdir stub: count releases of the lock dir. Two releases let a waiting sync take the lock in between
+# and lose it to the second rmdir (codex R4) — a signalled run must release exactly once.
+RMLOG="$ENV_DIR/rmdir_calls"; : > "$RMLOG"; REALRMDIR="$(command -v rmdir)"
+printf '#!/bin/sh\ncase "$*" in *.sync.lock.d*) echo x >> "%s" ;; esac\nexec "%s" "$@"\n' "$RMLOG" "$REALRMDIR" > "$STUB/rmdir"; chmod +x "$STUB/rmdir"
+HOME="$ENV_DIR/home" HUB_DIR="$HUB" BE_DIR="$BEX" FH_MACHINE_ID=lanea FH_BE_TRACKS_FILE="$ENV_DIR/tracks.list" PATH="$STUB:$PATH" bash "$SCRIPT" --quiet >/dev/null 2>&1 &
+spid=$!
+for _ in $(seq 1 300); do [ -s "$CALLS" ] && break; sleep 0.1; done
+calls_at_signal=$(wc -l < "$CALLS" | tr -d ' ')
+t0=$(date +%s); kill -TERM "$spid" 2>/dev/null; wait "$spid"; rc=$?
+took=$(( $(date +%s) - t0 )); calls=$(wc -l < "$CALLS" | tr -d ' ')
+[ "$calls_at_signal" -ge 1 ]; chk $? "CONTROL: TERM was sent only after the run reached the stubbed rsync (calls=$calls_at_signal)"
+[ "$rc" = "143" ] && [ "$took" -le 8 ] && [ "$calls" -le 3 ]; chk $? "TERM stops the run (rc=$rc, ${took}s after the signal, rsync calls=$calls)"
+[ ! -d "$BEX/.sync.lock.d" ]; chk $? "the companion-store lock ($BEX/.sync.lock.d) was released"
+[ "$(wc -l < "$RMLOG" | tr -d ' ')" = "1" ]; chk $? "released exactly once (rmdir on the lock: $(wc -l < "$RMLOG" | tr -d ' '))"
+
 echo ""
 echo "════ lanes: $PASS passed · $FAIL failed ════"
 [ "$FAIL" -eq 0 ]

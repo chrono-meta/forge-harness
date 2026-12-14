@@ -289,11 +289,12 @@ _sfb_cleanup() {
 # A signal must END the run after cleanup. The first version listed HUP/INT/TERM in the same trap as
 # EXIT, and since the handler returns 0 the script carried on — the `timeout 30` in sync-to-be.sh sent
 # TERM and the dry run kept going for 20 minutes (2026-12-14). 128+N is the shell's own signal status;
-# the EXIT trap still runs on the way out, and no completed-pass stamp is written (that `mv` is below).
+# the signal traps only exit, `exit` runs the EXIT trap (one cleanup), and no completed-pass stamp is
+# written (that `mv` is below).
 trap '_sfb_cleanup' EXIT
-trap '_sfb_cleanup; exit 129' HUP
-trap '_sfb_cleanup; exit 130' INT
-trap '_sfb_cleanup; exit 143' TERM
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 _write_atomic() {   # $1 = source file, $2 = destination path  → 0 ok, 1 failed (dest untouched)
   local src="$1" dst="$2" tmp="$2.sfb.$$.marker" mode=""

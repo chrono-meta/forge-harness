@@ -362,7 +362,16 @@ done
 # script IS killed mid-run by its own Stop-hook throttle window on occasion (see maybe_push's rebase
 # cleanup below, which exists for exactly that). Catch the common terminating signals too so a killed
 # run's lock still gets released instead of waiting out the 120s reclaim (Wave-2 review, [B]).
-trap 'rmdir "$LOCKDIR" 2>/dev/null || true' EXIT INT TERM HUP
+# The signal traps must also END the run: listed with EXIT, the handler returned 0 and bash carried on
+# after a TERM, so a killed sync kept syncing (same defect as sync-from-be.sh's trap, 2026-12-14).
+# 128+N is the shell's own signal status. The signal traps ONLY exit: `exit` runs the EXIT trap, which
+# releases the lock once. Releasing it in the signal trap too would release it twice, and a sync waiting
+# for the lock can take it between the two — the second rmdir then frees the new holder's lock and two
+# writers run at once (codex R4, 2026-12-14).
+trap 'rmdir "$LOCKDIR" 2>/dev/null || true' EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 # CC stores per-project memory under ~/.claude/projects/<encoded-abs-path>/memory.
 # The encoding maps path separators (/ \ :) → '-', so it differs per OS, and git-bash's
