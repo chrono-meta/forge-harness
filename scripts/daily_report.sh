@@ -100,6 +100,7 @@ build() {
 
     local fc="$FH/tracks/_meta/fh_completed_${day}.md"
     printf '## FH 완료 로그 (fh_completed_%s.md)\n\n' "$day"
+    printf '> 잡은 것: %s\n\n' "$(catch_line "$fc")"
     if [ -f "$fc" ]; then
       cat "$fc"
     else
@@ -107,6 +108,33 @@ build() {
       printf '_파일 없음: `tracks/_meta/fh_completed_%s.md` — 기록이 «없다»이지 «일이 없었다»가 아니다._\n' "$day"
     fi
   } > "$out"
+}
+
+# 그날 마감 기록의 «잡은 것» 절 상태 한 줄 (2026-12-16). 판정은 catch_tally.py 의 parse_section 그대로 — 파서 두 벌을 두지 않는다.
+# 🟥 미기록 · 못 셈은 0 이 아니다. 머리줄에 덧말이 붙어 절로 안 읽히는 경우(12-16 실측)는 따로 이름 붙인다.
+catch_line() {
+  local fc="$1"
+  [ -f "$fc" ] || { printf '🟥 미기록 — 마감 파일이 없다(0 이 아니다)'; return 0; }
+  python3 - "$FH/scripts" "$fc" <<'PY' 2>/dev/null || printf '⚠️ 못 셈 — catch_tally.py 로 읽지 못했다(0 이 아니다)'
+import re, sys
+sys.path.insert(0, sys.argv[1])
+import catch_tally as c
+text = open(sys.argv[2], encoding="utf-8").read()
+state, rows, invalid = c.parse_section(text)
+if state == "ROWS":
+    out = "%d건" % len(rows)
+elif state == "ZERO":
+    out = "0건(살펴본 범위가 적혀 있음)"
+elif any(re.match(r"^#+\s*(잡은 것|Catches)", l) and not c.HEAD_RE.match(l) for l in text.splitlines()):   # 바른 머리줄은 여기 안 온다(codex R1)
+    out = "⚠️ 머리줄이 형식 밖 — «## 잡은 것» 뒤에 덧말이 붙었거나 단계가 달라 절로 읽히지 않는다(0 이 아니다)"
+elif any(c.HEAD_RE.match(l) for l in text.splitlines()):
+    out = "🟥 미기록 — «## 잡은 것» 절은 있으나 읽을 행이 없다(0 이 아니다)"
+else:
+    out = "🟥 미기록 — «## 잡은 것» 절이 없다(0 이 아니다)"
+if invalid:
+    out += " · ⚠️ 형식 밖 줄 %d개" % len(invalid)
+print(out, end="")
+PY
 }
 
 notify() {  # best-effort. 실패해도 리포트는 이미 디스크에 있다.
@@ -199,6 +227,20 @@ self_test() {
   else
     echo "  ⏭  L6-CTRL SKIP — 어제자 fh_completed 가 없어 컨트롤 성립 불가 (**통과 아님**)"
   fi
+
+  # L9 «잡은 것» 한 줄 — 네 상태를 서로 다른 출력으로 가른다(미기록을 0 으로 적지 않는다)
+  printf '## 잡은 것\n| 결함 | 잡은 방법 | 놓친 쪽 | 근거 |\n|---|---|---|---|\n| x | self | author | #1 |\n' > "$T/c_rows.md"
+  printf '## 잡은 것\n0건 — 문서 PR 하나만 봄\n' > "$T/c_zero.md"
+  printf '# 그날\n- 한 일\n' > "$T/c_none.md"
+  printf '## 잡은 것 (오후 갈래)\n| x | self | author | #1 |\n' > "$T/c_near.md"
+  case "$(catch_line "$T/c_rows.md")" in "1건") chk "L9 known-positive: 표 한 줄 → 1건" ok ok ;; *) chk "L9 known-positive: 표 한 줄 → 1건" "$(catch_line "$T/c_rows.md")" ok ;; esac
+  case "$(catch_line "$T/c_zero.md")" in 0건*) chk "L9b 범위 적은 0건 → 0건" ok ok ;; *) chk "L9b 범위 적은 0건 → 0건" "$(catch_line "$T/c_zero.md")" ok ;; esac
+  case "$(catch_line "$T/c_none.md")" in *미기록*) chk "L9c 절 없음 → 미기록(0 아님)" ok ok ;; *) chk "L9c 절 없음 → 미기록(0 아님)" "$(catch_line "$T/c_none.md")" ok ;; esac
+  case "$(catch_line "$T/c_near.md")" in *형식\ 밖*) chk "L9d 덧말 붙은 머리줄 → 형식 밖(미기록과 구분)" ok ok ;; *) chk "L9d 덧말 붙은 머리줄 → 형식 밖(미기록과 구분)" "$(catch_line "$T/c_near.md")" ok ;; esac
+  case "$(catch_line "$T/no-such.md")" in *"마감 파일이 없다"*) chk "L9e 파일 없음 → 미기록(0 아님)" ok ok ;; *) chk "L9e 파일 없음 → 미기록(0 아님)" "$(catch_line "$T/no-such.md")" ok ;; esac
+  printf '## 잡은 것\n0건 —\n' > "$T/c_badzero.md"
+  case "$(catch_line "$T/c_badzero.md")" in *"읽을 행이 없다"*"형식 밖 줄 1개") chk "L9g 바른 머리줄 + 범위 없는 0건 → 미기록 · 형식 밖 줄(머리줄 탓 아님)" ok ok ;; *) chk "L9g 바른 머리줄 + 범위 없는 0건 → 미기록 · 형식 밖 줄(머리줄 탓 아님)" "$(catch_line "$T/c_badzero.md")" ok ;; esac
+  grep -q '^> 잡은 것: ' "$T/r1.md" && chk "L9f 리포트에 잡은 것 줄이 실린다(배선)" ok ok || chk "L9f 리포트에 잡은 것 줄이 실린다(배선)" missing ok
 
   rm -rf "$T"
   echo; echo "SELFTEST: $P passed, $F failed"
