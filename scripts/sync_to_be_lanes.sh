@@ -893,5 +893,50 @@ took=$(( $(date +%s) - t0 )); calls=$(wc -l < "$CALLS" | tr -d ' ')
 [ "$(wc -l < "$RMLOG" | tr -d ' ')" = "1" ]; chk $? "released exactly once (rmdir on the lock: $(wc -l < "$RMLOG" | tr -d ' '))"
 
 echo ""
+echo "── L15 store with a non-default branch checked out → rc=15, nothing written; back on the default → syncs (2026-12-16) ──"
+new_env l15
+ORIG="$ENV_DIR/origin.git"; git init -q --bare "$ORIG"
+printf 'seed\n' > "$BEX/seed.txt"; git -C "$BEX" add seed.txt; git -C "$BEX" commit -q -m seed; git -C "$BEX" branch -M main
+git -C "$BEX" remote add origin "$ORIG"; git -C "$BEX" push -q origin main 2>/dev/null; git -C "$BEX" remote set-head origin main
+[ "$(git -C "$BEX" symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null)" = "origin/main" ]; chk $? "FIXTURE: the store's remote names main as its default"
+printf 'private\n' > "$HUB/tracks/_meta/card15.md"
+git -C "$BEX" switch -q -c feature
+before="$(git -C "$BEX" rev-list --count --all)"
+out="$(MID=lanea run 2>&1)"; rc=$?
+[ "$rc" -eq 15 ]; chk $? "feature branch checked out → refused rc=15 (got $rc)"
+printf '%s' "$out" | grep -q "'feature' checked out, not its default branch 'main'"; chk $? "the refusal names both branches"
+[ ! -e "$BEX/tracks-meta/card15.md" ]; chk $? "nothing was mirrored into the store"
+[ "$(git -C "$BEX" rev-list --count --all)" = "$before" ]; chk $? "no commit was made on any branch"
+git -C "$BEX" switch -q --detach main
+MID=lanea run >/dev/null 2>&1; rc=$?
+[ "$rc" -eq 15 ]; chk $? "detached HEAD → refused rc=15 too (got $rc)"
+git -C "$BEX" switch -q main
+git -C "$BEX" tag main   # a tag with the branch's name makes `symbolic-ref --short HEAD` print «heads/main» (codex R1)
+MID=lanea run >/dev/null 2>&1; rc=$?
+[ "$rc" -eq 0 ]; chk $? "KNOWN-POSITIVE: back on main (a same-name tag present) the same sync runs rc=0 (got $rc) — no over-block"
+[ -f "$BEX/tracks-meta/card15.md" ] && [ "$(git -C "$BEX" log -1 --format=%s refs/heads/main)" != "seed" ]; chk $? "the file landed and was committed on main"
+[ "$(git -C "$BEX" rev-list --count refs/heads/main..refs/heads/feature)" = "0" ]; chk $? "the feature branch still has no sync commit"
+
+echo "── L15b branch switched in the store WHILE the sync runs (the 9b7c414 case) → rc=15 before git add, no commit, no push ──"
+new_env l15b
+ORIG="$ENV_DIR/origin.git"; git init -q --bare "$ORIG"
+printf 'seed\n' > "$BEX/seed.txt"; git -C "$BEX" add seed.txt; git -C "$BEX" commit -q -m seed; git -C "$BEX" branch -M main
+git -C "$BEX" remote add origin "$ORIG"; git -C "$BEX" push -q -u origin main 2>/dev/null; git -C "$BEX" remote set-head origin main
+git -C "$BEX" branch feature
+printf 'private\n' > "$HUB/tracks/_meta/card15b.md"
+before="$(git -C "$BEX" rev-list --count --all)"; obefore="$(git -C "$ORIG" rev-list --count --all)"
+mkdir "$BEX/.sync.lock.d"                                    # hold the lock: the run passes the start check on main, then waits
+( MID=lanea run_loud > "$ENV_DIR/out" 2>&1; echo "$?" > "$ENV_DIR/rc" ) &
+_pid=$!
+wait_for_line "$ENV_DIR/out" 'destination: '; chk $? "CONTROL: the run passed the start check on main and is waiting on the lock"
+git -C "$BEX" switch -q feature                              # a person switches the store's branch mid-run
+rmdir "$BEX/.sync.lock.d"
+wait "$_pid"
+rc="$(cat "$ENV_DIR/rc" 2>/dev/null || echo none)"
+[ "$rc" = "15" ]; chk $? "mid-run switch → refused rc=15 at the commit step (got $rc)"
+grep -q "became 'feature' during this run" "$ENV_DIR/out"; chk $? "the refusal says the branch changed during the run"
+[ "$(git -C "$BEX" rev-list --count --all)" = "$before" ]; chk $? "no commit on any branch of the store"
+[ "$(git -C "$ORIG" rev-list --count --all)" = "$obefore" ]; chk $? "nothing pushed to the remote"
+
 echo "════ lanes: $PASS passed · $FAIL failed ════"
 [ "$FAIL" -eq 0 ]

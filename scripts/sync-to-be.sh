@@ -328,6 +328,29 @@ _be_common0="$(git -C "$BE" rev-parse --git-common-dir 2>/dev/null || true)"
 # companion store were needed to surface a defect that had been shipping.
 log() { [ "$QUIET" = "--quiet" ] || echo "[sync-to-be] $*"; }
 
+# Branch guard (2026-12-16). The store is committed and pushed on whatever branch is checked out there.
+# A sync that ran while a person had a feature branch checked out in the store put its commit on that
+# branch (companion-store commit 9b7c414 rode a docs PR into main). Refuse before anything is written when
+# the store's remote names a default branch and the checked-out branch is not it (detached HEAD included).
+# Named residual: a store whose remote default is unknown (a fresh --init store, no origin/HEAD) is not
+# checked — such a store has no push either. Under launchd this refusal lands only in the err log.
+# Full ref names, not --short: a tag with the branch's name makes --short print «heads/main» (codex R1).
+_be_default="$(git -C "$BE" symbolic-ref --quiet refs/remotes/origin/HEAD 2>/dev/null || true)"
+_be_default="${_be_default#refs/remotes/origin/}"
+# The same check runs again right before `git add` and before any push: the 9b7c414 case was a branch
+# switched in the store WHILE a sync was running, which a start-only check does not see.
+_be_off_default() {   # prints the checked-out branch ('' = detached) and returns 0 when it is not the default
+  [ -n "$_be_default" ] || return 1
+  local _h; _h="$(git -C "$BE" symbolic-ref --quiet HEAD 2>/dev/null || true)"
+  [ "$_h" = "refs/heads/$_be_default" ] && return 1
+  printf '%s' "${_h#refs/heads/}"; return 0
+}
+if _be_branch="$(_be_off_default)"; then
+  echo "🚫 sync-to-be REFUSED (rc=15) — the companion store has '${_be_branch:-<detached HEAD>}' checked out, not its default branch '$_be_default'. Nothing was written." >&2
+  echo "   Switch it back (git -C \"$BE\" switch $_be_default) and re-run — a sync never commits onto another branch." >&2
+  exit 15
+fi
+
 LOCKDIR="$BE/.sync.lock.d"
 LOCK_WAIT=0
 while ! mkdir "$LOCKDIR" 2>/dev/null; do
@@ -971,6 +994,11 @@ fi
 maybe_push() {
   git rev-parse --abbrev-ref --symbolic-full-name '@{u}' >/dev/null 2>&1 || {
     log "no upstream set for companion store — skipping push"; return 0; }
+  # Before the fetch/rebase below: a pull --rebase on another branch would rewrite THAT branch.
+  if _be_off_default >/dev/null; then
+    log "push skipped — the companion store is not on its default branch '$_be_default'"
+    return 0
+  fi
   # Clean up any rebase left half-done by a killed prior run (Stop hook can be
   # terminated mid-rebase); otherwise a later behind==0 run would push on an
   # inconsistent HEAD.
@@ -1047,6 +1075,10 @@ mkdir -p "$TM" "$TA" "$TCH" "$TR" "$MMD" "$HO"
 # strip_banner only ever create `<file>.md.tmp$$` (both operate on `find … -name '*.md'` results), so
 # the narrower anchor still catches every real orphan and nothing else.
 find "$TM" "$TA" "$TCH" "$TR" "$MMD" "$HO" -name '*.md.tmp[0-9]*' -delete 2>/dev/null || true
+if _be_branch="$(_be_off_default)"; then
+  echo "🚫 sync-to-be REFUSED (rc=15) — the companion store's checked-out branch became '${_be_branch:-<detached HEAD>}' during this run (default '$_be_default'). Nothing was committed or pushed; the mirrored files stay uncommitted in that work tree." >&2
+  exit 15
+fi
 git add "$TM/" "$TA/" "$TCH/" "$TR/" "$MMD/" "$HO/"
 if git diff --cached --quiet; then
   log "nothing new to commit in companion store"
