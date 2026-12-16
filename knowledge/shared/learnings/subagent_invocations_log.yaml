@@ -5962,18 +5962,24 @@
   agent: general-purpose (sonnet)
   purpose: "independence — cold re-read of the 4-axis marker soul line for fix/sync-from-be-term-and-newlist, no context given"
   outcome: "not recorded — the dispatch predates this session's context compaction; logged at close from the transcript's tool call only"
-- date: "2026-12-16"
+- date: 2026-12-16
   agent: fh-commons:designer-lens
   model: sonnet
   purpose: independence — FoD README hero GIF design review (operator «디자이너의 능력을빌려서 gif이쁘게»)
   session: 7ce75c66
-- date: "2026-12-16"
+- date: 2026-12-16
   agent: fh-commons:designer-lens
   model: sonnet
   purpose: independence — FoD 1.0.135 spacious usage guide (15 pages) design review
   session: 7ce75c66
-- date: "2026-12-16"
+- date: 2026-12-16
   agent: fh-commons:ux-writer-lens
   model: sonnet
   purpose: independence — FoD 1.0.135 usage guide wording + fact check against the 1.0.134 manual
   session: 7ce75c66
+- date: 2026-12-16
+  time: "17:05"
+  session: 7ce75c66
+  agent: general-purpose (sonnet)
+  purpose: "independence — cold restatement of three soul lines (sync-to-be branch guard · ko-tech-writer C13b · daily report catch line) before design, no context given"
+  outcome: "all three success cells restatable; never-do of the first two marked GUESS with questions (remote without origin/HEAD, how overlap is tested) — answered in the markers"
