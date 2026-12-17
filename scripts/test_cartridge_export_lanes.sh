@@ -46,7 +46,29 @@ T="$(mktemp -d "${TMPDIR:-/tmp}/cart_export_lanes.XXXXXX")"; trap 'chmod -R u+w 
 mkdir -p "$T/fh"
 ( cd "$ROOT" && git ls-files -z -- 'plugins/cart-*' LICENSE docs/cartridges .claude-plugin/marketplace.json ) > "$T/src.lst" \
   || { echo "NOT EXERCISED: $ROOT is not a git checkout (exit 2)"; exit 2; }
-( cd "$ROOT" && xargs -0 -I{} rsync -R -p "{}" "$T/fh/" ) < "$T/src.lst" || { echo "NOT EXERCISED: could not copy the sources (exit 2)"; exit 2; }
+# Copy the listed sources into $T/fh keeping their relative paths and their mode bits.
+# 🟥 rsync is NOT on every machine this suite runs on — a fresh cloud container has none — and with
+# rsync as the only stager the suite exits 2 before lane L0, so `cartridge_export.py` is never
+# exercised there while CI, which does have rsync, stays green. tar reads the very same NUL list and
+# `-p` on extract keeps the exec bit the manifest oracle compares. Staged through a FILE, not a pipe:
+# `set -o pipefail` is on above, and a `tar -c | tar -x` pipeline turns a reader's early exit into a
+# false failure (the pipefail/SIGPIPE class this repo has been bitten by). Neither tool present is
+# still exit 2 — fail-closed — but the message then names what is missing.
+stage_sources(){
+  if command -v rsync >/dev/null 2>&1; then
+    ( cd "$ROOT" && xargs -0 -I{} rsync -R -p "{}" "$T/fh/" ) < "$T/src.lst"
+    return $?
+  fi
+  command -v tar >/dev/null 2>&1 || { echo "NOT EXERCISED: neither rsync nor tar is on PATH, so the sources cannot be staged (exit 2)"; return 2; }
+  ( cd "$ROOT" && tar --null -T "$T/src.lst" -cf "$T/src.tar" ) || return 1
+  ( cd "$T/fh" && tar -xpf "$T/src.tar" ) || return 1
+  return 0
+}
+stage_sources; _stage_rc=$?
+if [ "$_stage_rc" -ne 0 ]; then
+  [ "$_stage_rc" -eq 2 ] || echo "NOT EXERCISED: could not copy the sources (exit 2)"
+  exit 2
+fi
 for f in docs/cartridges/export/README.md docs/cartridges/export/marketplace.json; do   # before they are tracked
   [ -f "$T/fh/$f" ] || { mkdir -p "$T/fh/$(dirname "$f")"; cp -p "$ROOT/$f" "$T/fh/$f"; }
 done
