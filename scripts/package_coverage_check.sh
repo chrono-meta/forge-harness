@@ -53,6 +53,11 @@ ACCEPTED_ABSENT=(
   #    does not ship; selfcheck lists the lane in CHECKOUT_ONLY_SUITES, so a consumer tree skips it by name.
   "scripts/cartridge_export.py"
   "scripts/test_cartridge_export_lanes.sh"
+  # 2026-12-17 — the read-only tally of how reported cross-family review findings were handled, and its lane. It
+  #    reads this repository's merged PR bodies (gh) and its lane reads a fixture folder the package does not ship;
+  #    selfcheck lists the lane in CHECKOUT_ONLY_SUITES, so a consumer tree skips it by name.
+  "scripts/review_action_tally.py"
+  "scripts/test_review_action_tally.sh"
   "docs/cartridges/export/README.md"
   "docs/cartridges/export/marketplace.json"
   # 2026-11-06 — the lane for validate.yml's shard-count step. It reads .github/workflows/validate.yml, which the

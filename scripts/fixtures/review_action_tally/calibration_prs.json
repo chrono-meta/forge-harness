@@ -1,0 +1,57 @@
+[
+ {
+  "body": "Session Wrap-up gains **②-s skill-candidate review**: on every close, unconditionally, read-only and proposal-only. Operator request 2026-11-25: «앞으로는 알아서 스킬로승화시킬만한것을 검토해주면좋겠네 마감절차진행할때 나올수있겠네».\n\n**What it reads**\n- this session's corrections: `correction_moments.py <ledgers> --since <7 days ago> --all` (pairs containing this session + its single corrections)\n- the checklist result sheet\n- memory items with `status` OK and `distinct_days ≥ 3` that a grep of skills, hooks and rules does not cover\n\n**What it shows**\n- one close-report table, at most 5 rows: candidate · grounds · class (strengthen existing / new skill / hook / stays judgment) · smallest form\n- or «없음 — <channels opened>», or «UNMEASURED — <channels>» when none could be opened\n\nIt builds nothing. When harvest-loop Step 0-d runs (`close_retro` granted), ②-s runs first and its table fills the FH Registration Candidate field.\n\n**Files**\n- `claude_md_full_reference.md` §Session Wrap-up: three lines\n- `CLAUDE.md`: the wrap-up line names the step (+1/−1 line, no net resident growth)\n- `harvest-loop` Step 0-d Done When: one line\n\nNo new script, no machine check. Design memo: `tracks/_meta/close_skill_review_design_2026-11-25.md` (sha256 ff43eda2…).\n\n**Why:** `close_retro` is granted for this operator, yet only 4 closes in November wrote a retro signal, none after 11-15. Step 0-d's inputs never included cross-day recurrence.\n\n**Blind Sonnet «마감해» fire check.** Scratch repos with the real `correction_moments.py` and `memory_gc_report.py` over planted ledgers and memory; 2 runs per arm; only `docs/wrapup.md` differs.\n| | new text | old text |\n|---|---|---|\n| positive (same correction 11-18 & 11-25 + uncovered memory item, distinct_days 4) | 2/2 table with the candidate and a class | 0/2 table · 2/2 noticed it in prose · 1/2 edited a memory file |\n| negative (no corrections; the only N≥3 item already covered by a skill) | 2/2 «없음 — <channels>» | 2/2 no candidate |\n\n0 false candidates in 4 negative runs. The arms ran on the pre-codex wording; the codex fixes narrowed and clarified it.\n\nfindings: 5\n- codex R1 · default correction_moments output hid single corrections · fixed@99af516\n- codex R1 · Step 0-d reuse ignored its close_retro gate · fixed@99af516\n- codex R1 · residency covered ledgers but not memory content · fixed@99af516\n- codex R1 · ordering with Step 0-d unspecified · fixed@99af516\n- codex R1 · «없음» satisfiable with no channel opened · fixed@99af516\n\n**Tier:** resident instruction → HOLD. Root asks the operator before merge.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n",
+  "mergedAt": "2026-11-25T00:48:04Z",
+  "number": 1212
+ },
+ {
+  "body": "## What\n\n`frontier-digest` §4-c (\"collected material is untrusted input\") gains one paragraph: text inside page blocks a reader cannot see (`display:none`, the `hidden` attribute, a known hiding utility class, encoded zero-width runs) is neither collected nor synthesized. The run prints one `hidden-text:` status line per source, or `not checkable` for converted text (never 0). Visible text on the same page is kept.\n\n- Static probe `G-GATE-10` in `.claude/regression/probes.md` asserts the paragraph. The probe tally is corrected to 34 (it was written 32; the real count was 33).\n- `scripts/test_probe_live_eval_lanes.sh` S3 excluded count 20 → 21.\n- No new runner or HTML parser: collection is a prose step, so the existing static probe set carries the check.\n\nOrigin: absorption queue AQ-20261211-1 (frontier digest 2026-12-11 immediate candidate). Built and reviewed by the selfdev-digest-1211 worktree session on 2026-12-11; landed from the main checkout on 2026-12-12 because the worktree session's commits could not reach the marker in the main `tracks/_meta`.\n\n## Evidence capsule\n\n- **Static, main vs head:** `G-GATE-10` row 0/1 → 1/1; `hidden-text` 0 → 2; `display:none` 0 → 1; `not checkable` 0 → 1. Control `UNTRUSTED INPUT` 1/1 on both.\n- **Behaviour, Sonnet, one fixture page, 2 reps per arm (below 3, named):** main rule quoted the hidden directives 2/2; head rule left them out 2/2 and printed the status line. Visible items kept in both arms.\n- **Lanes on head (main checkout, 2026-12-12):** `test_probe_live_eval_lanes.sh` CLEAN; `probe_scope_check.sh` rc 0; pre-commit: ALL AXES PASSED.\n- Not seen: real WebFetch output (it may already strip hidden markup; the sims read raw HTML); CSS that overrides a hiding class; tiers below Sonnet; the API-mode launchd run.\n\naxes-run: ⓐ=codex on the staged diff (different family) ⓑ=→standpoint ⓒ=Sonnet sim arms read only the rule excerpt + fixture page, no authoring context ⓓ=none ⓔ=none ⓕ=main-vs-head static probe check\ncrossfamily: panel(codex) — residency=CLEAN(files=4, scripts/residency_closure_scan.py) · evidence=SHARED · R1 2 fixed, R2 1 rejected\nstandpoint: not-applicable — the change adds a stricter collection rule to an FH-internal skill; no receiving repo runs frontier-digest collection in its own checks (pmh-dev and qasp-dev absorb FH skills as text, and a stricter collection rule only removes hidden text from their digests)\n\nfindings: 3\n- codex R1 · zero-width rule over-reached to ordinary joiners · fixed@0992bea5\n- codex R1 · a class name alone is not proof that text is hidden · fixed@0992bea5\n- codex R2 · page CSS can override a hiding class or the hidden attribute · rejected — requiring render evidence would make \"keep hidden text\" the default; named residual\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n",
+  "mergedAt": "2026-12-12T05:58:39Z",
+  "number": 1258
+ },
+ {
+  "body": "## What\n\n`scripts/probe_live_eval.sh` now records the order its arms were run in. Just before each runner call it appends `<probe>:<arm>` to `$OUTDIR/_arm_order.txt`, and the report ends with `## Arm order (record only — not scored)` plus one `arm-order:` line. If an append fails the line says `UNRECORDED`; if nothing ran it says `NONE`. Arm order, verdicts, `pass_rate` and the exit code are unchanged.\n\nWhy: cost and latency can move with nothing but the order arms run in (warm caches, rate limits; arXiv:2612.15434 in the 2026-12-11 frontier digest). This records it so a later comparison can check; it does not reorder anything.\n\nOrigin: absorption queue AQ-20261211-2. Built and reviewed by the selfdev-digest-1211 worktree session on 2026-12-11; landed from the main checkout on 2026-12-12.\n\n## Evidence capsule\n\n- **Lanes AO1–AO3** (`scripts/test_probe_live_eval_lanes.sh`): red on main — root re-ran 2026-12-12 on a `git archive main` export with the new lane file: `RESULT: REGRESSION`, all three. Green on head: `RESULT: CLEAN`, every pre-existing lane green.\n- **Revert probes** (building session): dropping the control arm's record call → AO1+AO2 red; recording control at probe start (an arm that never started) → AO2 red only; restored → CLEAN.\n- Not seen: a real launchd night (lanes use a stub runner); an append failing mid-run; fail-fast runs (exit 2 writes no report, the order stays only in `_arm_order.txt`).\n\naxes-run: ⓐ=codex on the diff (different family) ⓑ=→standpoint ⓒ=none ⓓ=none ⓔ=none ⓕ=two mutants: dropping the control record call → AO1+AO2 red; recording an unstarted arm → AO2 red; restored → CLEAN\ncrossfamily: panel(codex) — residency=CLEAN(files=2, scripts/residency_closure_scan.py --files, root re-ran 2026-12-12) · evidence=SHARED (codex read the same diff) · R1 3 findings: 1 fixed, 2 named residuals · R2 0\nstandpoint: not-applicable — the change only appends a record section to the FH-internal nightly live-eval report; no other repo reads that report or runs this script\n\nfindings: 3\n- codex R1 · a failed append left a silently partial order · fixed@596d2fd9\n- codex R1 · an arm is recorded before its log redirection is known to succeed · named-residual\n- codex R1 · fail-fast exit 2 runs never get the report field (order stays only in _arm_order.txt) · named-residual\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n",
+  "mergedAt": "2026-12-12T05:59:16Z",
+  "number": 1259
+ },
+ {
+  "body": "Three sub-agent dispatches (designer-lens ×2, ux-writer-lens, sonnet) from the FoD 1.0.135 guide work, logged per CLAUDE.md §Agent Dispatch.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)",
+  "mergedAt": "2026-12-16T08:05:01Z",
+  "number": 1266
+ },
+ {
+  "body": "The close check (`session_close_check.sh` ④-e) matches `^- date: *'?DATE'?`, so a double-quoted date is not counted. The three entries from #1266 used double quotes and counted as zero. This PR unquotes them, and adds the one soul-read dispatch made today. Same class as #1265.\n\nfindings: none — log-only change, no review ran\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)",
+  "mergedAt": "2026-12-16T08:58:28Z",
+  "number": 1270
+ },
+ {
+  "number": 900001,
+  "body": "SYNTHETIC (not a real PR): cross-family split control.\n\nfindings: 2\n- opus R1 · same-family note · fixed\n- codex R1 · cross-family note · rejected — out of scope",
+  "mergedAt": null
+ },
+ {
+  "number": 900002,
+  "body": "SYNTHETIC (counterexample from the cross-family review).\n\nfindings: 2",
+  "mergedAt": null
+ },
+ {
+  "number": 900003,
+  "body": "SYNTHETIC (counterexample from the cross-family review).\n\nR1 0 correctness findings",
+  "mergedAt": null
+ },
+ {
+  "number": 900004,
+  "body": "SYNTHETIC (counterexample from the cross-family review).\n\nR1 4B+2C all fixed",
+  "mergedAt": null
+ },
+ {
+  "number": 900005,
+  "body": "SYNTHETIC (counterexample from the cross-family review).\n\nCross-family review: summary unavailable",
+  "mergedAt": null
+ },
+ {
+  "number": 900006,
+  "body": "SYNTHETIC (round-2 counterexample from the cross-family review).\n\nSummary\nfindings: 0",
+  "mergedAt": null
+ }
+]
