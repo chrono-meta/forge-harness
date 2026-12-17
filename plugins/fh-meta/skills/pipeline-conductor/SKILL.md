@@ -21,7 +21,7 @@ The gap this closes: harvest-loop, steel-quench, phantom-quench, and sim-conduct
 - "Run quench then grounding then sim", "chain the pipelines"
 - "Full pipeline on this skill", "sweep this asset before release"
 
-> **Disambiguation**: "run the pipeline" alone may trigger harvest-loop (which uses identical phrasing). Prefer "run pipeline-conductor" or "chain all verifications" for unambiguous activation.
+> **Disambiguation**: harvest-loop's description cedes "run the pipeline" to this skill. "run pipeline-conductor" or "chain all verifications" stay the most explicit triggers.
 
 ## Modes
 

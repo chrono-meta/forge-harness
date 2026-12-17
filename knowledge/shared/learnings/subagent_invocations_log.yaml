@@ -6002,5 +6002,20 @@
 - date: 2026-12-18
   session: 7ce75c66
   agent: general-purpose (sonnet)
+  purpose: "independence+context — read-only audit of 55 FH skills for trigger collisions, dead references and empty Done When (findings in the 12-18 morning report; three factual fixes became selfdev/skill-doc-facts)"
+  dispatch: background, read-only, FH repo only, no cross-family
+- date: 2026-12-18
+  session: 7ce75c66
+  agent: general-purpose (sonnet)
+  purpose: "context — read-only status of the cartridge publication bar on fh-cartridges-lab origin/main (3 of 5 criteria sets met: serialcanon, ocr, winport; next candidate benchcheck vs benchstat, draft prereg only)"
+  dispatch: background, read-only, cartridge repo (no company data), no cross-family
+- date: 2026-12-18
+  session: 7ce75c66
+  agent: general-purpose (sonnet)
+  purpose: "independence — context-free soul restatement for selfdev/skill-doc-facts (both cells RESTATABLE)"
+  dispatch: foreground, no files opened, no cross-family
+- date: 2026-12-18
+  session: 7ce75c66
+  agent: general-purpose (sonnet)
   purpose: "independence — context-free soul restatement for selfdev/cart-benchcheck-f1 (both cells RESTATABLE; flagged byte-identical vs provenance collision — checked, the lab script carries no provenance text)"
   dispatch: foreground, no files opened, no cross-family

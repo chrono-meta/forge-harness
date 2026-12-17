@@ -387,9 +387,9 @@ On Claude API / MCP failure → refer to [`references/fallback-guide.md`](../../
   SUBSTITUTED values (no literal "{FH_DIR}" in the target file)
   or explicitly declined and the decline recorded                (mandatory-pass)
 ☐ Step 3-D dispatch consent recorded in the three-part form
-☐ Step 3-E sidecar panel measured (or the decline recorded) — never left to memory
   (quoted words · dated lease · scope) or a recorded decline —
   a two-part record is invalid and counts as absent              (mandatory-pass)
+☐ Step 3-E sidecar panel measured (or the decline recorded) — never left to memory
 ☐ Summary output: "N items installed, M items skipped" where
   N + M equals the number of items offered                       (measured: N + M == offered)
 ☐ Nothing was overwritten that the user did not approve          (judged — adversarial pairing:

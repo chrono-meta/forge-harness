@@ -246,7 +246,7 @@ bash scripts/test_ko_tech_writer_lanes.sh        # ← 이 한 줄이 보정이�
 「명시된 축 = 전부」로 받는다. 그래서 처방이 「축을 밝혀라」가 아니라 **「고르지 마라」**다.
 
 넷 다 `package.json` `files[]` 에 실려 **소비자 설치에 그대로 간다.** 클래스를 추가하면
-`known_positive.md` / `known_negative.md` 에 표본을 **더하고** `calibrate.py` 의 `LANES` 에
+`known_positive.md` / `known_negative.md` 에 표본을 **더하고** `scripts/ko_tech_writer_calibrate.py` 의 `LANES` 에
 레인을 **더한다** — 별도 픽스처를 짓지 않는다.
 
 ⇒ **보정 계기를 새로 짓기 전에 `ls plugins/*/skills/<이 스킬>/fixtures/` 를 먼저 쳐라.**
