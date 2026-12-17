@@ -8,5 +8,5 @@
     "name": "chrono-meta",
     "email": "chrono-meta@users.noreply.github.com"
   },
-  "description": "Cartridge, opt-in, 1 skill. Before/after benchmark claims decided by a script (Mann-Whitney U, IQR outliers, ~ for no change); prose only from the verdict"
+  "description": "Cartridge, opt-in, 1 skill. Before/after benchmark claims decided by a script (Mann-Whitney U on all samples, ~ for no change; IQR outliers display-only); prose only from the verdict"
 }

@@ -53,5 +53,5 @@ A `NOISE:` line means the spread on one side is large. Name it next to the verdi
 
 ## Method
 
-The method follows Go's benchstat (1.5×IQR outlier rule, Mann-Whitney U, `~` for no significant change). The decision is a script, the
+The method follows Go's benchstat (Mann-Whitney U on all samples, `~` for no significant change; 1.5×IQR outliers are counted in the summary, not removed). The decision is a script, the
 model reports only its verdict, and missing runs are never replaced by expected numbers.

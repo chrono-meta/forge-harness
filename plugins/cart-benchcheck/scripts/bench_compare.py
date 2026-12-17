@@ -8,7 +8,7 @@ usage: bench_compare.py <before> <after> [--higher-is-better] [--alpha 0.05] [--
 (ns, us, µs, ms, s, min) are converted so «1 s» and «900 ms» compare correctly; any other unit must be the same in
 both files; a file that mixes units, or units that cannot be compared, is HARNESS-ERROR.
 
-Method (after Go's benchstat): drop outliers by the 1.5×IQR rule, compare the remaining samples with a two-sided
+Method (after Go's benchstat): compare all samples (1.5×IQR outliers are counted, not removed) with a two-sided
 Mann-Whitney U test (exact when there are no ties and n1+n2 <= 40, normal approximation with tie correction
 otherwise), report the change of the medians. A change is claimed only when p < alpha AND |change| >= min-effect %.
 
@@ -210,14 +210,15 @@ def main(argv):
     before_raw, after_raw, common = to_common(vb, ub, va, ua)
     if opts["--unit"] and common and opts["--unit"] != common:
         raise HarnessError("--unit %s given, but the files are in %s — --unit only labels files without a unit" % (opts["--unit"], common))
-    before, ob = drop_outliers(before_raw)
-    after, oa = drop_outliers(after_raw)
+    _, ob = drop_outliers(before_raw)  # F1 fix: the 1.5×IQR rule only counts outliers; nothing is removed
+    _, oa = drop_outliers(after_raw)
+    before, after = before_raw, after_raw  # the verdict (TOO-FEW, medians, change, test) uses every sample
     unit = (" " + opts["--unit"]) if opts["--unit"] else ((" " + common) if common else "")
     lines = []
     mb, ma = median(before), median(after)
     det = []
-    det.append("before: n=%d (outliers dropped %d of %d) median=%s%s min=%s max=%s" % (len(before), ob, len(before_raw), fmt(mb), unit, fmt(min(before)), fmt(max(before))))
-    det.append("after:  n=%d (outliers dropped %d of %d) median=%s%s min=%s max=%s" % (len(after), oa, len(after_raw), fmt(ma), unit, fmt(min(after)), fmt(max(after))))
+    det.append("before: n=%d median=%s%s min=%s max=%s (1.5×IQR outliers: %d of %d, counted, not removed)" % (len(before), fmt(mb), unit, fmt(min(before)), fmt(max(before)), ob, len(before)))
+    det.append("after:  n=%d median=%s%s min=%s max=%s (1.5×IQR outliers: %d of %d, counted, not removed)" % (len(after), fmt(ma), unit, fmt(min(after)), fmt(max(after)), oa, len(after)))
     for name, xs in (("before", before), ("after", after)):
         m = statistics.fmean(xs)
         if len(xs) > 1 and m != 0 and math.isfinite(m):
@@ -228,7 +229,7 @@ def main(argv):
             if cv > 10:
                 det.append("NOISE: %s spread is %.1f%% of its mean (>10%%) — quiet the machine or add runs before trusting small changes" % (name, cv))
     if len(before) < opts["--min-n"] or len(after) < opts["--min-n"]:
-        lines.append("VERDICT: TOO-FEW (need >= %d samples per set after outlier removal; have %d and %d) — no verdict; run each side more times" % (opts["--min-n"], len(before), len(after)))
+        lines.append("VERDICT: TOO-FEW (need >= %d samples per set; have %d and %d) — no verdict; run each side more times" % (opts["--min-n"], len(before), len(after)))
         print("\n".join(lines + det))
         return 1
     if mb == 0:

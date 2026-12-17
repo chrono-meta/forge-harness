@@ -4,14 +4,16 @@
 #   B2 control: same distribution, medians 8% apart by noise → NO-DIFFERENCE ~, rc 0, the line says not to report the %
 #   B3 a slowdown → SLOWER; with --higher-is-better the same data reads BETTER
 #   B4 fewer than 5 runs on a side → TOO-FEW rc 1, no FASTER/SLOWER word anywhere
-#   B5 one wild outlier on the after side does not flip B1's verdict and is counted as dropped
+#   B5 one wild outlier on the after side does not flip B1's verdict and is counted (0.1.1: not removed)
 #   B6 significant but under --min-effect → NO-DIFFERENCE with the min-effect reason
 #   B7 hyperfine --export-json is read; ties use the normal approximation
 #   B8 garbage / empty / missing / NaN / bad option → HARNESS-ERROR rc 2, never a VERDICT line
 #   B9 high spread → a NOISE line next to the verdict
-#   B10 review R1: p-values match scipy.stats.mannwhitneyu (B1 exact 1.08e-05 · B2 exact 0.247 · B7 asymptotic 0.00115 on the 8/6 left after the IQR drop)
+#   B10 review R1: p-values match scipy.stats.mannwhitneyu (B1 exact 1.08e-05 · B2 exact 0.247 · B7 asymptotic 0.000531 on all 8/8 — F1 fix: the test no longer drops outliers; was 0.00115 on the 8/6 left)
 #   B12 review R2: Greek μ is read; --unit cannot relabel a file that has a unit; an extreme-value median is exactly 0
 #       (refused) and a tiny subnormal pair keeps its +50%; 1e200 values do not crash
+#   B14 F1 fix: a null pair the old per-side outlier drop called FASTER stays NO-DIFFERENCE; 1000 seeded null pairs <= 5.5%
+#   B15 summary and NOISE use the same samples as the verdict: 2 of 10 slow runs print NOISE; summary median = verdict median
 #   B11 review R1: units — «1 s» vs «900 ms» is FASTER (not +89900%); ms vs ops/s, a file mixing units, a multi-result
 #       hyperfine file, non-finite medians/changes and NaN options are HARNESS-ERROR
 set -u
@@ -40,7 +42,7 @@ if [ $rc -eq 1 ] && first | grep -q '^VERDICT: TOO-FEW ' && ! printf '%s\n' "$ou
 
 A=$(w a5 100 101 99 102 100 98 101 100 99 103); B=$(w b5 90 91 89 92 90 88 91 90 89 900)
 out=$(python3 "$D" "$A" "$B"); rc=$?
-if [ $rc -eq 0 ] && first | grep -q '^VERDICT: FASTER ' && printf '%s\n' "$out" | grep -qF 'outliers dropped 1 of 10'; then ok "B5 outlier dropped, verdict holds"; else bad "B5 rc=$rc"; fi
+if [ $rc -eq 0 ] && first | grep -q '^VERDICT: FASTER ' && printf '%s\n' "$out" | grep -qF '1.5×IQR outliers: 1 of 10, counted, not removed'; then ok "B5 outlier counted (not removed), verdict holds"; else bad "B5 rc=$rc"; fi
 
 A=$(w a6 1000 1001 1000 1001 1000 1001 1000 1001 1000 1001); B=$(w b6 995 996 995 996 995 996 995 996 995 996)
 out=$(python3 "$D" "$A" "$B"); rc=$?
@@ -66,7 +68,7 @@ A=$(w a10 100.2 101.1 99.4 102.3 100.7 98.9 101.6 100.0 99.8 103.1); B=$(w b10 9
 o1=$(python3 "$D" "$A" "$B" | head -1); o2=$(python3 "$D" "$W/a2" "$W/b2" | head -1); o3=$(python3 "$D" "$W/h1.json" "$W/h2.json" | head -1); out="$o1
 $o2
 $o3"
-if printf '%s' "$o1" | grep -qF 'p=1.08e-05' && printf '%s' "$o2" | grep -qF 'p=0.247 ' && printf '%s' "$o3" | grep -qF 'p=0.00115,'; then ok "B10 p-values match scipy (exact, exact, asymptotic+ties)"; else bad "B10"; fi
+if printf '%s' "$o1" | grep -qF 'p=1.08e-05' && printf '%s' "$o2" | grep -qF 'p=0.247 ' && printf '%s' "$o3" | grep -qF 'p=0.000531,'; then ok "B10 p-values match scipy (exact, exact, asymptotic+ties)"; else bad "B10"; fi
 
 U1=$(w u1 "1 s" "1 s" "1 s" "1 s" "1 s" "1 s" "1 s" "1 s" "1 s" "1 s"); U2=$(w u2 "900 ms" "900 ms" "900 ms" "900 ms" "900 ms" "900 ms" "900 ms" "900 ms" "900 ms" "900 ms")
 out=$(python3 "$D" "$U1" "$U2"); rc=$?
@@ -95,6 +97,38 @@ if printf '%s' "$o1" | grep -q '^VERDICT: FASTER' && [ $r2 -eq 2 ] && printf '%s
 A=$(w a13 100.2 101.1 99.4 102.3 100.7 98.9 101.6 100.0 99.8 103.1); B=$(w b13 90.2 91.1 89.4 92.3 90.7 88.9 91.6 90.0 89.8 93.1)
 out=$(PYTHONIOENCODING=cp949 python3 "$D" "$A" "$B" --unit µs 2>&1); rc=$?
 if [ $rc -eq 0 ] && first | grep -q '^VERDICT: FASTER ' && ! printf '%s\n' "$out" | grep -q 'HARNESS-ERROR'; then ok "B13 cp949 console → the verdict still prints (rc 0)"; else bad "B13 rc=$rc"; fi
+
+# B14 F1 fix: (i) a null pair the per-side outlier drop called FASTER (p=0.0205 on 8/10;
+#     scipy on all 10/10 p=0.121) stays NO-DIFFERENCE; (ii) 1000 seeded null pairs: false verdicts <= 5.5%
+A=$(w a14 101.54 103.23 96.98 102.13 102.25 101.32 102.92 102.35 103.57 98.08); B=$(w b14 101.3 98.37 103.71 100.41 96.11 100.33 97.0 102.94 98.99 93.45)
+out=$(python3 "$D" "$A" "$B"); rc=$?; o1=$(first)
+rate=$(python3 - "$D" <<'PY'
+import contextlib, importlib.util, io, os, random, sys, tempfile
+spec = importlib.util.spec_from_file_location("bc", sys.argv[1]); bc = importlib.util.module_from_spec(spec); spec.loader.exec_module(bc)
+rng, hits = random.Random(5), 0
+with tempfile.TemporaryDirectory() as t:
+    bp, ap = os.path.join(t, "b"), os.path.join(t, "a")
+    for _ in range(1000):
+        open(bp, "w").write("\n".join(repr(rng.gauss(100, 3)) for _ in range(10)) + "\n")
+        open(ap, "w").write("\n".join(repr(rng.gauss(100, 3)) for _ in range(10)) + "\n")
+        o = io.StringIO()
+        with contextlib.redirect_stdout(o):
+            try:
+                bc.main(["bench_compare.py", bp, ap])
+            except SystemExit:
+                pass
+        hits += "NO-DIFFERENCE" not in o.getvalue().splitlines()[0]
+print(hits)
+PY
+)
+out="$o1
+null false verdicts: ${rate:-?}/1000"
+if [ $rc -eq 0 ] && printf '%s' "$o1" | grep -q '^VERDICT: NO-DIFFERENCE' && [ -n "$rate" ] && [ "$rate" -le 55 ]; then ok "B14 F1: null pair stays ~; null false verdicts $rate/1000 <= 55"; else bad "B14 rc=$rc"; fi
+
+A=$(w a15 100 101 99 100 102 98 100 101 99 100); B=$(w b15 100 101 99 100 102 98 100 101 300 310)
+out=$(python3 "$D" "$A" "$B"); rc=$?
+vmed=$(first | sed -nE 's/.*median ([^ ]+) -> ([^ ,]+).*/\2/p'); smed=$(printf '%s\n' "$out" | sed -nE 's/^after: +n=10 median=([^ ]+) .*/\1/p')
+if [ $rc -eq 0 ] && printf '%s\n' "$out" | grep -q '^NOISE: after' && printf '%s\n' "$out" | grep -qF 'outliers: 2 of 10, counted, not removed' && [ -n "$smed" ] && { [ -z "$vmed" ] || [ "$vmed" = "$smed" ]; } && first | grep -q '^VERDICT: NO-DIFFERENCE'; then ok "B15 summary + NOISE on all samples (2 slow of 10 → NOISE)"; else bad "B15 rc=$rc smed=$smed vmed=$vmed"; fi
 
 out=$(python3 "$HERE/test_console.py" 2>&1); rc=$?
 [ $rc -eq 0 ] && ok "U2-U4 console lanes: cp949 output bytes, main() backstop, closed stdout" || bad "U2-U4 rc=$rc"
