@@ -920,7 +920,7 @@ kill -TERM "$spid" 2>/dev/null; wait "$spid"; rc=$?
 [ "$rc" = "143" ]; chk $? "the killed run still exits 143 (got $rc)"
 missing=0; while IFS= read -r f; do head -1 "$f" | grep -q 'MIRROR COPY' || { missing=$((missing+1)); echo "    unbannered: ${f#$BEX/}"; }; done < "$STAMPED"
 [ "$missing" -eq 0 ]; chk $? "every file stamped before the killed run is stamped after it ($missing left bare)"
-mt_bad=0; mt_cmp=0; while IFS= read -r f; do rel="${f#$BEX/}"; case "$rel" in tracks/t[123]/*) s="$HUB/$rel";; *) continue;; esac; [ -f "$s" ] || continue; mt_cmp=$((mt_cmp+1)); [ "$(stat -f %m "$f" 2>/dev/null || stat -c %Y "$f")" != "$(stat -f %m "$s" 2>/dev/null || stat -c %Y "$s")" ] && mt_bad=$((mt_bad+1)); done < "$STAMPED"
+mt_bad=0; mt_cmp=0; while IFS= read -r f; do rel="${f#$BEX/}"; case "$rel" in tracks/t[123]/*) s="$HUB/$rel";; *) continue;; esac; [ -f "$s" ] || continue; mt_cmp=$((mt_cmp+1)); [ "$(stat -c %Y "$f" 2>/dev/null || stat -f %m "$f")" != "$(stat -c %Y "$s" 2>/dev/null || stat -f %m "$s")" ] && mt_bad=$((mt_bad+1)); done < "$STAMPED"
 [ "$mt_cmp" -eq 3 ]; chk $? "CONTROL: the mtime check compared the three fixture files ($mt_cmp compared)"
 [ "$mt_bad" -eq 0 ]; chk $? "re-stamped files carry their source mtime ($mt_bad differ)"
 [ ! -d "$BEX/.sync.lock.d" ]; chk $? "the lock was still released"
