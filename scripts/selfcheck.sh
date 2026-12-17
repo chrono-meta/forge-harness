@@ -1339,6 +1339,7 @@ for _pair in \
   "plugins/fh-meta/skills/deep-clarify/SKILL.md|scripts/test_deep_clarify_interview_lanes.sh" \
   "scripts/absorption_queue.py|scripts/test_absorption_queue_lanes.sh" \
   "scripts/catch_tally.py|scripts/test_catch_tally_lanes.sh" \
+  "scripts/review_action_tally.py|scripts/test_review_action_tally.sh" \
   "scripts/shell_name_boundary_scan.sh|scripts/test_name_boundary_locale_lanes.sh" \
   "scripts/catch_tally.py|scripts/test_doc_claims_1113_lanes.sh" \
   "scripts/digest_slow_leg.py|scripts/test_digest_slow_leg_lanes.sh" \
