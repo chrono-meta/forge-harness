@@ -297,6 +297,38 @@ done
 if [ "${ok21_1234:-0}" = 1 ] && [ "${ok21_777:-0}" = 1 ]; then ok "LP21 the builder prompt names the watchdog's own limit (1234 and 777 both follow SELFDEV_BUILD_TIMEOUT) and forbids the full selfcheck"
 else bad "LP21 (1234=${ok21_1234:-?} · 777=${ok21_777:-?})"; fi
 
+# LP22 (2026-12-17): the builder is told to commit its dispatch-log entry inside its PR and to leave the clone
+# clean — 12-13..12-17 every run held on one log line a 12-12 build appended on main and never committed.
+if [ -n "${P:-}" ] && printf '%s' "$P" | grep -qF 'append that entry on the PR branch you opened and commit it in that PR' \
+   && printf '%s' "$P" | grep -qF 'if you opened no PR, put the entry in your final output instead and do not write the file on main' \
+   && printf '%s' "$P" | grep -qF 'switch back to main and check that git status --porcelain prints nothing (untracked files included)'; then
+  ok "LP22 the builder prompt puts the dispatch-log entry in the PR and asks for an empty git status at the end"
+else bad "LP22 (clean-clone paragraph missing from the captured prompt)"; fi
+
+# LP23 (2026-12-17): a dirty clone's HOLD line names the dirty paths — first five, then a count — and the
+# loop leaves every one of them as it was. Control arm: one dirty path → named, no «more».
+setup p23; D23="$W/p23"
+for arm in many one; do
+  rm -f "$D23/live/tracks/_meta/selfdev/report_$DATE.md"
+  rm -rf "$D23/clone"; git clone -q "$D23/origin.git" "$D23/clone" 2>/dev/null
+  if [ "$arm" = many ]; then
+    ( cd "$D23/clone" && echo changed >> README.md && for i in 1 2 3 4 5 6 7; do echo x > "a$i.txt"; done )
+  else
+    ( cd "$D23/clone" && echo changed >> README.md )
+  fi
+  before="$(git -C "$D23/clone" status --porcelain; cd "$D23/clone" && find . -path ./.git -prune -o -type f -print | LC_ALL=C sort | xargs shasum)"
+  OUT=$(cd "$D23/live" && env PATH="$D23/bin:$PATH" SELFDEV_DRY_RUN=0 SELFDEV_NO_MERGE=1 FH_SELFDEV_DIR="$D23/clone" FD_CLAUDE_BIN=/usr/bin/false \
+        bash scripts/selfdev_loop.sh 2>&1); RC=$?
+  REP="$(cat "$D23/live/tracks/_meta/selfdev/report_$DATE.md" 2>/dev/null)"
+  after="$(git -C "$D23/clone" status --porcelain; cd "$D23/clone" && find . -path ./.git -prune -o -type f -print | LC_ALL=C sort | xargs shasum)"
+  if [ "$arm" = many ]; then want='- HOLD build: clone dirty (left as is): README.md a1.txt a2.txt a3.txt a4.txt (+3 more)'
+  else want='- HOLD build: clone dirty (left as is): README.md'; fi
+  if printf '%s\n' "$REP" | grep -qxF -- "$want" && [ "$before" = "$after" ]; then eval "r23_$arm=1"
+  else eval "r23_$arm=0"; printf '%s\n' "$REP" | grep -F 'clone dirty' | sed 's/^/       /'; [ "$before" = "$after" ] || echo "       clone changed by the run"; fi
+done
+if [ "${r23_many:-0}" = 1 ] && [ "${r23_one:-0}" = 1 ]; then ok "LP23 a dirty clone's HOLD line names the first five dirty paths and counts the rest; one dirty path → named alone (control); the run leaves the clone exactly as it found it"
+else bad "LP23 (many=${r23_many:-?} · one=${r23_one:-?})"; fi
+
 # LC: candidate lanes (2026-11-11). A candidate reaches AUTO only through the path tier and its own shape.
 cand() { setup "$1"; printf 'seed: candidate (digest 2026-11-11 #2)\nwhat changed: x\n' > "$W/$1/knobs/body"; }
 holdnot() { # <label> <needle> — HOLD with the needle AND no WOULD MERGE line
@@ -436,6 +468,6 @@ else bad "LN2 calls=[$(cat "$W/pn2/note_calls" 2>/dev/null)]"; fi
 if [ ! -s "$W/pn3/note_calls" ] && grep -qF 'push notes: UNMEASURED' "$W/pn3/live/tracks/_meta/selfdev/report_$DATE.md"; then
   ok "LN3 a full 200-row page → incomplete listing, UNMEASURED, no note"
 else bad "LN3 calls=[$(cat "$W/pn3/note_calls" 2>/dev/null)]"; fi
-[ $((pass+fail)) -eq 65 ] || { echo "HARNESS-ERROR: counted $((pass+fail)) lanes, expected 65"; exit 2; }
+[ $((pass+fail)) -eq 67 ] || { echo "HARNESS-ERROR: counted $((pass+fail)) lanes, expected 67"; exit 2; }
 echo "selfdev_loop lanes: $pass passed · $fail failed"
 [ "$fail" -eq 0 ]
