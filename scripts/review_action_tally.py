@@ -37,6 +37,14 @@ PR states (never merged into each other, never rendered as 0):
   DECLARED_NO  body says no cross-family review ran
   UNPARSED     review/finding text present but nothing countable
   NO_RECORD    no review line of any kind (UNMEASURED, not 0)
+Check citation (arXiv 2612.25697: 0 of 22 «fixed» replies cited a test): a fixed
+line counts as `fixed_cites_check` only when its OWN disposition segment (the text
+from «fixed» onward) names a check — a lane, a test file/name, --self-test, --rerun,
+selfcheck, pytest — and not negated («fixed (no test added)» is 0). «lane»/«test» in the finding's description (the problem text
+before the disposition) is NOT a citation. Known pair: #1230 «fixed@69c31c37 (lane
+A24b named in the soul line)» counts; #1212 bare «fixed@99af516» does not. Not read:
+a lane named elsewhere in the PR body (e.g. a «lanes ran» section) — so a 0 here
+means «the disposition names no check», not «no check ran».
 Calibration: scripts/test_review_action_tally.sh (known pair + revert check).
 """
 import argparse, json, re, subprocess, sys
@@ -56,6 +64,8 @@ DECLARED_RES = [re.compile(p, re.I) for p in (
     r"DEGRADED_SINGLE_FAMILY", r"DEGRADED_PANEL_UNUSED",
     r"cross-family review:\s*not available", r"no review ran",
 )]
+CHECK_RE = re.compile(r"\blanes?\b|\btest_[\w.-]+|\btests?\b|--self-test|--rerun|\bselfcheck\b|\bpytest\b", re.I)
+NEG_CHECK_RE = re.compile(r"\b(?:no|not|without|never|missing)\b[^.;,)]{0,24}?(?:\blanes?\b|\btests?\b)", re.I)  # «(no test added)» is not a citation
 MENTION_RE = re.compile(r"\b(?:codex|agy|gemini|quench-challenger)\b[^\n]*\b(?:R\d+|rounds?|findings?|fixed|review)\b"
                         r"|^\s*findings:\s*[1-9]"
                         r"|\bR\d+\b[^\n]*\b(?:fixed|findings?|defects?)\b"   # prose round summary «R1 4B+2C all fixed»
@@ -73,6 +83,7 @@ def tally_body(body):
     c = {"fixed": 0, "named_residual": 0, "rejected": 0, "unclassified": 0}
     cross = dict(c)
     header = None
+    cited = 0
     for line in body.splitlines():
         h = HEADER_RE.match(line)
         if h: header = 0 if h.group(1).lower() == "none" else int(h.group(1))
@@ -86,6 +97,7 @@ def tally_body(body):
         k = st or "unclassified"
         c[k] += 1
         if reviewer in CROSS: cross[k] += 1
+        if st == "fixed" and CHECK_RE.search(parts[-1]) and not NEG_CHECK_RE.search(parts[-1]): cited += 1
     n = sum(c.values())
     if n:
         state = "MEASURED"
@@ -102,6 +114,7 @@ def tally_body(body):
     measured = state == "MEASURED"
     # Only MEASURED PRs carry counts; every other state is not a zero, so its counts are None.
     return {"state": state, "counts": c if measured else None, "cross_counts": cross if measured else None,
+            "fixed_cites_check": cited if measured else None,
             "header_findings": header, "header_mismatch": header is not None and header != n}
 
 def load(args):
@@ -124,14 +137,15 @@ def main():
     prs = load(a)
     rows = [(p["number"], tally_body(p.get("body"))) for p in prs]
     tot = {"fixed": 0, "named_residual": 0, "rejected": 0, "unclassified": 0}
-    ctot = dict(tot); states = {}
+    ctot = dict(tot); states = {}; cited = 0
     for _, r in rows:
         states[r["state"]] = states.get(r["state"], 0) + 1
         if r["counts"] is None: continue
         for k in tot: tot[k] += r["counts"][k]; ctot[k] += r["cross_counts"][k]
+        cited += r["fixed_cites_check"]
     if a.json:
         print(json.dumps({"prs": [dict(number=n, **r) for n, r in rows], "totals": tot, "totals_cover_measured_prs": sum(1 for _, r in rows if r["counts"] is not None),
-                          "cross_family_totals": ctot, "pr_states": states}, ensure_ascii=False, indent=1))
+                          "cross_family_totals": ctot, "fixed_cites_check_total": cited, "pr_states": states}, ensure_ascii=False, indent=1))
         return
     print("PR      state        fixed  residual  rejected  unclassified")
     for n, r in sorted(rows, reverse=True):
@@ -147,6 +161,7 @@ def main():
     print("\nTotals cover the %d MEASURED PRs only (of %d)." % (nm, len(rows)))
     print("TOTAL findings (all reviewers): %d  fixed=%d named_residual=%d rejected=%d unclassified=%d" % ((allf,) + tuple(tot[k] for k in ("fixed", "named_residual", "rejected", "unclassified"))))
     print("TOTAL cross-family (codex/agy/gemini/...): %d  fixed=%d named_residual=%d rejected=%d unclassified=%d" % ((call,) + tuple(ctot[k] for k in ("fixed", "named_residual", "rejected", "unclassified"))))
+    print("Fixed lines whose own disposition names a check (lane/test/--rerun): %d of %d (a lane named elsewhere in the body is not read)" % (cited, tot["fixed"]))
     print("PR states (of %d): " % len(rows) + "  ".join("%s=%d" % (k, states.get(k, 0)) for k in ("MEASURED", "ZERO", "DECLARED_NO", "UNPARSED", "NO_RECORD")))
     print("NO_RECORD and UNPARSED PRs are UNMEASURED, not zero findings.")
 
