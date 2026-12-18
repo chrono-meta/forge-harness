@@ -63,6 +63,17 @@ ACCEPTED_ABSENT=(
   # 2026-11-06 — the lane for validate.yml's shard-count step. It reads .github/workflows/validate.yml, which the
   #    package does not ship; selfcheck lists it in CHECKOUT_ONLY_SUITES, so a consumer tree skips it by name.
   "scripts/test_ci_validate_shard_count_lanes.sh"
+  # 2026-12-18 — the skill-value A/B measurement kit (a sealed pre-registration and its scorer) and its lane. A
+  #    maintainer measurement of this repository against a bare model; it clones this checkout and spends
+  #    subscription tokens, so it has no use in a consumer install. selfcheck lists the lane in
+  #    CHECKOUT_ONLY_SUITES, so a consumer tree skips it by name.
+  "scripts/test_skillvalue_ab_lanes.sh"
+  "scripts/fixtures/skillvalue_ab_2026-12-18/score.py"
+  "scripts/fixtures/skillvalue_ab_2026-12-18/selftest.py"
+  "scripts/fixtures/skillvalue_ab_2026-12-18/build_fixture.sh"
+  "scripts/fixtures/skillvalue_ab_2026-12-18/setup_bare.sh"
+  "scripts/fixtures/skillvalue_ab_2026-12-18/setup_fh.sh"
+  "scripts/fixtures/skillvalue_ab_2026-12-18/run.sh"
   # 2026-11-04 — unattended self-dev loop. Operator-machine only, by the operator's own scope
   #    (CLAUDE.local.md §FH 자체개발 자율화: «일반 사용자는 이슈/PR 제안»): shipping it would put an
   #    auto-merging loop into every consumer install. self_evolution_routine.md §3b names these files to
