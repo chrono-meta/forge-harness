@@ -391,7 +391,39 @@ done
 # releases the lock once. Releasing it in the signal trap too would release it twice, and a sync waiting
 # for the lock can take it between the two — the second rmdir then frees the new holder's lock and two
 # writers run at once (codex R4, 2026-12-14).
-trap 'rmdir "$LOCKDIR" 2>/dev/null || true' EXIT
+# Between strip_banner and stamp_banner one store directory holds bare (unbannered) mirror files. A run
+# that ends inside that window (signal or any exit) left them bare until the next run re-stamped them —
+# measured 2026-12-14: 6,250 files. sync_dir records the directory here while it is bare, and the EXIT
+# trap re-stamps it BEFORE releasing the lock, so no other writer can take the store in between.
+# Two phases, because the right mtime depends on whether rsync finished (codex R2):
+#   pre  — rsync had not finished. A file may still hold OLD content, so it keeps its OWN mtime: giving it
+#          the source's mtime would make rsync's size+mtime quick-check skip it forever if the sizes match.
+#   post — rsync finished; stamp_banner was running. Content matches the source, so the source mtime goes
+#          back (a fresh mtime would trip the destination-newer guard next run). This includes a file killed
+#          between its mv and its touch, which stamp_banner skips because it already carries the banner.
+_BARE_DST=""; _BARE_SRC=""; _BARE_PHASE=""
+_on_exit() {
+  # A second signal while re-stamping would `exit` from inside this trap and skip the rmdir below,
+  # leaving the lock to the 120s reclaim. The re-stamp is one bounded directory: finish it, then release.
+  trap '' HUP INT TERM
+  # set -euo pipefail is on (top of file): one failed `touch -r` (a source removed mid-run) would end
+  # this trap there — files left bare, rmdir skipped, exit status replaced (codex R1).
+  set +e
+  if [ -n "$_BARE_DST" ]; then
+    local _f _s
+    if [ "$_BARE_PHASE" = "post" ]; then
+      stamp_banner "$_BARE_DST" "$_BARE_SRC"
+      while IFS= read -r _f; do
+        _s="$_BARE_SRC/${_f#"$_BARE_DST"/}"; [ -f "$_s" ] && touch -r "$_s" "$_f" 2>/dev/null
+      done < <(find "$_BARE_DST" -type f -name '*.md' ! -path '*/logs/*' 2>/dev/null)
+    else
+      stamp_banner_keep_mtime "$_BARE_DST"
+    fi
+    _BARE_DST=""
+  fi
+  rmdir "$LOCKDIR" 2>/dev/null || true
+}
+trap '_on_exit' EXIT
 trap 'exit 129' HUP
 trap 'exit 130' INT
 trap 'exit 143' TERM
@@ -738,6 +770,23 @@ strip_banner() {   # $1 = dst dir
   return 0   # same status-leak shape as stamp_banner above — best-effort, never the script's verdict
 }
 
+# stamp_banner_keep_mtime DST — put the banner back on every bare .md in DST, keeping each file's OWN mtime.
+# For mirror files whose content may not match the source: rsync failed, or the run ended before rsync
+# finished. stamp_banner would give them the source mtime, and with a same-size change rsync's size+mtime
+# quick-check then skips the file on every later run, so the old content stays (codex R2 · R3, 2026-12-17).
+# Keeping the file's own (older) mtime leaves the difference visible, and the next run copies it.
+stamp_banner_keep_mtime() {
+  local dst="$1" f t
+  [ -d "$dst" ] || return 0
+  while IFS= read -r f; do
+    [ -f "$f" ] || continue
+    head -1 "$f" 2>/dev/null | grep -q 'MIRROR COPY' && continue
+    t="$f.tmp$$"
+    if { printf '%s\n' "$BANNER"; cat "$f"; } > "$t" 2>/dev/null && touch -r "$f" "$t" 2>/dev/null && mv "$t" "$f" 2>/dev/null; then :; else rm -f "$t"; fi
+  done < <(find "$dst" -type f -name '*.md' ! -path '*/logs/*' 2>/dev/null)
+  return 0
+}
+
 sync_dir() {
   local src="$1" dst="$2"
   [ -d "$src" ] || { log "skip (no source): $src"; return 0; }
@@ -767,14 +816,25 @@ sync_dir() {
   if [ "$HAVE_RSYNC" -eq 1 ]; then
     local out n
     # capture separately so a no-match grep (exit 1) under pipefail can't kill the script
+    _BARE_DST="$dst"; _BARE_SRC="$src"; _BARE_PHASE="pre"   # the EXIT trap re-stamps this dir if the run ends before stamp_banner below
     strip_banner "$dst"   # compare like-for-like; banner is re-stamped after the transfer
     local -a rex=(); local e
     for e in "${SYNC_EXCLUDES[@]}"; do rex+=("--exclude=$e"); done
-    out=$(rsync -a --itemize-changes "$src/" "$dst/" "${rex[@]}") || true
+    local rsrc=0
+    out=$(rsync -a --itemize-changes "$src/" "$dst/" "${rex[@]}") || rsrc=$?
     n=$(printf '%s\n' "$out" | grep -c '^[>c]' || true)
     TOTAL=$((TOTAL + n))
     [ "$n" -eq 0 ] || log "$n file(s) synced → $dst"
-    stamp_banner "$dst" "$src"
+    if [ "$rsrc" -eq 0 ]; then
+      _BARE_PHASE="post"
+      stamp_banner "$dst" "$src"
+    else
+      # A failed or partial transfer: some files may still hold old content. Keep their own mtime so
+      # the next run sees the difference and copies them (the source mtime would hide it).
+      log "rsync exit $rsrc → $dst — banner put back with each file's own mtime; the next run retries"
+      stamp_banner_keep_mtime "$dst"
+    fi
+    _BARE_DST=""
   else
     # rsync absent (default Windows git-bash): tar-pipe mirror with the same excludes,
     # no --delete (append-only). Source is canonical, so overwriting be's copy is correct.
