@@ -1,7 +1,7 @@
 # FH module manifest (contract v0). Spec: knowledge/shared/harness-core/fh_module_contract.md
-# Before/after performance claims decided by a statistics script (IQR outliers, Mann-Whitney U, benchstat-style ~).
+# Before/after performance claims decided by a statistics script (Mann-Whitney U on all samples, benchstat-style ~; IQR outliers counted only).
 id: cart-benchcheck
-version: 0.1.0
+version: 0.1.1
 provides:
   skills: [benchcheck]
   agents: []
