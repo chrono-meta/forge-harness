@@ -195,7 +195,7 @@ if [ "${FH_SELFCHECK_PROFILE:-full}" = consumer ]; then
   if _package_mode; then _CONSUMER=1
   else echo "⚠️  FH_SELFCHECK_PROFILE=consumer IGNORED — this tree is a git checkout; running the full suite"; fi
 fi
-CHECKOUT_ONLY_SUITES="test_review_action_tally.sh test_fixture_guard_coverage_lanes.sh test_package_coverage_lanes.sh test_files_manifest_shipping_lanes.sh test_map_postprocess_lanes.sh test_remote_marker_gate_lanes.sh test_worktree_reclaim_lanes.sh test_sim_isolated_run_lanes.sh test_utterance_intake_lanes.sh test_precommit_pointer_index_lanes.sh test_selfcheck_shard_lanes.sh test_ci_validate_shard_count_lanes.sh test_prepush_marker_lookup_lanes.sh test_cartridge_layer_lanes.sh test_cartridge_export_lanes.sh"
+CHECKOUT_ONLY_SUITES="test_review_action_tally.sh test_fixture_guard_coverage_lanes.sh test_package_coverage_lanes.sh test_files_manifest_shipping_lanes.sh test_map_postprocess_lanes.sh test_remote_marker_gate_lanes.sh test_worktree_reclaim_lanes.sh test_sim_isolated_run_lanes.sh test_utterance_intake_lanes.sh test_precommit_pointer_index_lanes.sh test_selfcheck_shard_lanes.sh test_ci_validate_shard_count_lanes.sh test_prepush_marker_lookup_lanes.sh test_cartridge_layer_lanes.sh test_cartridge_export_lanes.sh test_skillvalue_ab_lanes.sh"
 CONSUMER_SKIPPED=""
 _consumer_skip() { # $1 = suite basename · rc 0 = skip it (and it has been named)
   [ "$_CONSUMER" -eq 1 ] || return 1
@@ -1382,6 +1382,13 @@ for _pair in \
   "scripts/lane_stub_env.sh|scripts/test_lane_stub_env_lanes.sh" \
   "scripts/lane_stub_env.allow|scripts/test_lane_stub_env_lanes.sh" \
   "scripts/lane_onoff_compare.py|scripts/test_lane_stub_env_lanes.sh" \
+  `# ── skill-value A/B kit (2026-12-18): FH clone vs bare model, sealed prereg — zero-token lanes ──` \
+  "scripts/fixtures/skillvalue_ab_2026-12-18/score.py|scripts/test_skillvalue_ab_lanes.sh" \
+  "scripts/fixtures/skillvalue_ab_2026-12-18/selftest.py|scripts/test_skillvalue_ab_lanes.sh" \
+  "scripts/fixtures/skillvalue_ab_2026-12-18/build_fixture.sh|scripts/test_skillvalue_ab_lanes.sh" \
+  "scripts/fixtures/skillvalue_ab_2026-12-18/setup_bare.sh|scripts/test_skillvalue_ab_lanes.sh" \
+  "scripts/fixtures/skillvalue_ab_2026-12-18/setup_fh.sh|scripts/test_skillvalue_ab_lanes.sh" \
+  "scripts/fixtures/skillvalue_ab_2026-12-18/run.sh|scripts/test_skillvalue_ab_lanes.sh" \
   `# ── 위임 마감 영수증(2026-10-20): 에이전트가 «고쳤다» 고 한 것을 거버너가 저장소에서 잰다(보고 ≠ 변경) ──` \
   "scripts/dispatch_receipt.py|scripts/test_dispatch_receipt_lanes.sh"
 do
