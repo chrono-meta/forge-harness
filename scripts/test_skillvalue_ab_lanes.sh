@@ -38,7 +38,16 @@ mkdir -p "$T/git-template"; export GIT_TEMPLATE_DIR="$T/git-template"   # no hoo
 echo "── skillvalue A/B kit lanes ──"
 
 # S1 — the kit's own known-pair selftest
-out="$(python3 "$D/selftest.py" 2>&1)"; rc=$?
+# The sealed selftest edits a fixture with BSD `sed -i ''` (it was written and run on macOS). On GNU sed
+# (Linux CI) that form fails, and the sealed file cannot change. So on GNU sed only, S1 runs with a
+# `sed` wrapper first on PATH that drops the empty argument after `-i` and calls the real sed.
+SELFTEST_PATH="$PATH"
+if sed --version >/dev/null 2>&1; then
+  _realsed="$(command -v sed)"; mkdir -p "$T/sedshim"
+  printf '#!/usr/bin/env bash\na=(); s=0\nfor x in "$@"; do if [ "$s" = 1 ]; then s=0; [ -z "$x" ] && continue; fi; a+=("$x"); [ "$x" = -i ] && s=1; done\nexec %q "${a[@]}"\n' "$_realsed" > "$T/sedshim/sed"
+  chmod +x "$T/sedshim/sed"; SELFTEST_PATH="$T/sedshim:$PATH"
+fi
+out="$(PATH="$SELFTEST_PATH" python3 "$D/selftest.py" 2>&1)"; rc=$?
 if [ "$rc" -eq 0 ] && printf '%s\n' "$out" | tail -1 | /usr/bin/grep -q '^SELFTEST: PASS$'; then
   ok "S1 selftest.py: $(printf '%s\n' "$out" | /usr/bin/grep -c ' OK$') lanes OK, PASS"
 else
