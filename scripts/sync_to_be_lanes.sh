@@ -892,6 +892,111 @@ took=$(( $(date +%s) - t0 )); calls=$(wc -l < "$CALLS" | tr -d ' ')
 [ ! -d "$BEX/.sync.lock.d" ]; chk $? "the companion-store lock ($BEX/.sync.lock.d) was released"
 [ "$(wc -l < "$RMLOG" | tr -d ' ')" = "1" ]; chk $? "released exactly once (rmdir on the lock: $(wc -l < "$RMLOG" | tr -d ' '))"
 
+echo "── L-SIG2 a signal between strip and re-stamp leaves every mirror file stamped (2026-12-14: 6,250 files left unbannered) ──"
+# Run 1 (real rsync) stamps the mirror. Run 2 uses a stub rsync that sleeps, so TERM lands after
+# strip_banner has run on the first directory and before stamp_banner. Assert per file: every .md that
+# carried the banner before run 2 still carries it after the killed run, with its source mtime back.
+new_env lsig2
+: > "$ENV_DIR/tracks.list"
+for d in t1 t2 t3; do mkdir -p "$HUB/tracks/$d"; printf 'x\n' > "$HUB/tracks/$d/f.md"; echo "$d" >> "$ENV_DIR/tracks.list"; done
+HOME="$ENV_DIR/home" HUB_DIR="$HUB" BE_DIR="$BEX" FH_MACHINE_ID=lanea FH_BE_TRACKS_FILE="$ENV_DIR/tracks.list" bash "$SCRIPT" --quiet >/dev/null 2>&1
+STAMPED="$ENV_DIR/stamped_before"
+while IFS= read -r f; do head -1 "$f" | grep -q 'MIRROR COPY' && echo "$f"; done < <(find "$BEX" -name '*.md' ! -path '*/.git/*' ! -path '*/logs/*' | LC_ALL=C sort) > "$STAMPED"
+[ "$(grep -c . "$STAMPED")" -ge 3 ]; chk $? "CONTROL: run 1 stamped the mirror ($(grep -c . "$STAMPED") banner files)"
+STUB2="$ENV_DIR/stubbin"; mkdir -p "$STUB2"; CALLS2="$ENV_DIR/rsync_calls"; : > "$CALLS2"
+REALRSYNC="$(command -v rsync || echo /usr/bin/rsync)"
+printf '#!/bin/sh\necho x >> "%s"\nsleep 3\nexec "%s" "$@"\n' "$CALLS2" "$REALRSYNC" > "$STUB2/rsync"; chmod +x "$STUB2/rsync"
+HOME="$ENV_DIR/home" HUB_DIR="$HUB" BE_DIR="$BEX" FH_MACHINE_ID=lanea FH_BE_TRACKS_FILE="$ENV_DIR/tracks.list" PATH="$STUB2:$PATH" bash "$SCRIPT" --quiet >/dev/null 2>&1 &
+spid=$!
+# Wait until one of THESE files is actually bare (its directory stripped, its rsync sleeping) — the
+# first rsync call may belong to another directory, which left the control dead on the first try.
+bare_at_signal=0
+for _ in $(seq 1 600); do
+  bare_at_signal=0; while IFS= read -r f; do head -1 "$f" | grep -q 'MIRROR COPY' || bare_at_signal=$((bare_at_signal+1)); done < "$STAMPED"
+  [ "$bare_at_signal" -ge 1 ] && break; sleep 0.1
+done
+kill -TERM "$spid" 2>/dev/null; wait "$spid"; rc=$?
+[ "$bare_at_signal" -ge 1 ]; chk $? "CONTROL: TERM landed inside the strip→stamp window ($bare_at_signal file(s) unbannered at the signal)"
+[ "$rc" = "143" ]; chk $? "the killed run still exits 143 (got $rc)"
+missing=0; while IFS= read -r f; do head -1 "$f" | grep -q 'MIRROR COPY' || { missing=$((missing+1)); echo "    unbannered: ${f#$BEX/}"; }; done < "$STAMPED"
+[ "$missing" -eq 0 ]; chk $? "every file stamped before the killed run is stamped after it ($missing left bare)"
+mt_bad=0; mt_cmp=0; while IFS= read -r f; do rel="${f#$BEX/}"; case "$rel" in tracks/t[123]/*) s="$HUB/$rel";; *) continue;; esac; [ -f "$s" ] || continue; mt_cmp=$((mt_cmp+1)); [ "$(stat -c %Y "$f" 2>/dev/null || stat -f %m "$f")" != "$(stat -c %Y "$s" 2>/dev/null || stat -f %m "$s")" ] && mt_bad=$((mt_bad+1)); done < "$STAMPED"
+[ "$mt_cmp" -eq 3 ]; chk $? "CONTROL: the mtime check compared the three fixture files ($mt_cmp compared)"
+[ "$mt_bad" -eq 0 ]; chk $? "re-stamped files carry their source mtime ($mt_bad differ)"
+[ ! -d "$BEX/.sync.lock.d" ]; chk $? "the lock was still released"
+
+echo "── L-SIG3 a signal during stamp_banner, then a failing touch in the exit re-stamp: lock released, status kept (codex R1: set -e in the trap) ──"
+# Stub `touch`: the first `touch -r <hub source>` (stamp_banner, after rsync finished) marks the window and
+# sleeps, TERM lands there, and every later hub-source touch (the exit trap's mtime pass) fails.
+new_env lsig3
+: > "$ENV_DIR/tracks.list"
+for d in t1 t2 t3; do mkdir -p "$HUB/tracks/$d"; printf 'x\n' > "$HUB/tracks/$d/f.md"; echo "$d" >> "$ENV_DIR/tracks.list"; done
+HOME="$ENV_DIR/home" HUB_DIR="$HUB" BE_DIR="$BEX" FH_MACHINE_ID=lanea FH_BE_TRACKS_FILE="$ENV_DIR/tracks.list" bash "$SCRIPT" --quiet >/dev/null 2>&1
+STAMPED3="$ENV_DIR/stamped_before"
+while IFS= read -r f; do head -1 "$f" | grep -q 'MIRROR COPY' && echo "$f"; done < <(find "$BEX/tracks" -name '*.md' | LC_ALL=C sort) > "$STAMPED3"
+STUB3="$ENV_DIR/stubbin"; mkdir -p "$STUB3"; TCNT="$ENV_DIR/touch_calls"; : > "$TCNT"; TMARK="$ENV_DIR/touch_window"
+REALTOUCH="$(command -v touch)"
+cat > "$STUB3/touch" <<STUBEOF
+#!/bin/sh
+if [ "\$1" = "-r" ]; then
+  case "\$2" in */hubx/tracks/t[123]/*)
+    n=\$(wc -l < "$TCNT" | tr -d ' '); echo x >> "$TCNT"
+    if [ "\$n" = "0" ]; then : > "$TMARK"; sleep 3; exec "$REALTOUCH" "\$@"; fi
+    exit 1 ;;
+  esac
+fi
+exec "$REALTOUCH" "\$@"
+STUBEOF
+chmod +x "$STUB3/touch"
+HOME="$ENV_DIR/home" HUB_DIR="$HUB" BE_DIR="$BEX" FH_MACHINE_ID=lanea FH_BE_TRACKS_FILE="$ENV_DIR/tracks.list" PATH="$STUB3:$PATH" bash "$SCRIPT" --quiet >/dev/null 2>&1 &
+spid=$!
+for _ in $(seq 1 600); do [ -e "$TMARK" ] && break; sleep 0.1; done
+[ -e "$TMARK" ]; chk $? "CONTROL: TERM was sent while stamp_banner was touching a mirror file"
+kill -TERM "$spid" 2>/dev/null; wait "$spid"; rc=$?
+[ "$(grep -c . "$TCNT")" -ge 2 ]; chk $? "CONTROL: the exit re-stamp ran a hub-source touch that failed ($(( $(grep -c . "$TCNT") - 1 )) failure(s))"
+[ "$rc" = "143" ]; chk $? "exit status stays 143 despite the failing touch (got $rc)"
+[ ! -d "$BEX/.sync.lock.d" ]; chk $? "the lock was released despite the failing touch"
+left3=0; while IFS= read -r f; do head -1 "$f" | grep -q 'MIRROR COPY' || left3=$((left3+1)); done < "$STAMPED3"
+[ "$left3" -eq 0 ]; chk $? "every previously stamped file carries the banner ($left3 left bare)"
+
+echo "── L-SIG4 killed before rsync copied a changed file: the next run still delivers the new content (codex R2: no source mtime on old content) ──"
+# Same-size change (old → new), source mtime moved forward. Run 2's stubbed rsync waits and copies
+# nothing, standing in for a transfer that never finished. Run 3 is a normal sync.
+new_env lsig4
+: > "$ENV_DIR/tracks.list"; mkdir -p "$HUB/tracks/t1"; echo t1 >> "$ENV_DIR/tracks.list"
+printf 'old\n' > "$HUB/tracks/t1/f.md"; touch -t 202001010000 "$HUB/tracks/t1/f.md"
+HOME="$ENV_DIR/home" HUB_DIR="$HUB" BE_DIR="$BEX" FH_MACHINE_ID=lanea FH_BE_TRACKS_FILE="$ENV_DIR/tracks.list" bash "$SCRIPT" --quiet >/dev/null 2>&1
+M4="$BEX/tracks/t1/f.md"
+tail -n +2 "$M4" | grep -qx 'old'; chk $? "CONTROL: run 1 mirrored the old content"
+printf 'new\n' > "$HUB/tracks/t1/f.md"; touch -t 202101010000 "$HUB/tracks/t1/f.md"
+STUB4="$ENV_DIR/stubbin"; mkdir -p "$STUB4"; CALLS4="$ENV_DIR/rsync_calls"; : > "$CALLS4"
+printf '#!/bin/sh\necho x >> "%s"\nsleep 3\nexit 1\n' "$CALLS4" > "$STUB4/rsync"; chmod +x "$STUB4/rsync"
+HOME="$ENV_DIR/home" HUB_DIR="$HUB" BE_DIR="$BEX" FH_MACHINE_ID=lanea FH_BE_TRACKS_FILE="$ENV_DIR/tracks.list" PATH="$STUB4:$PATH" bash "$SCRIPT" --quiet >/dev/null 2>&1 &
+spid=$!
+for _ in $(seq 1 600); do head -1 "$M4" 2>/dev/null | grep -q 'MIRROR COPY' || break; sleep 0.1; done
+head -1 "$M4" | grep -q 'MIRROR COPY'; bare4=$?
+kill -TERM "$spid" 2>/dev/null; wait "$spid"; rc=$?
+[ "$bare4" -ne 0 ]; chk $? "CONTROL: TERM landed while the file was stripped"
+head -1 "$M4" | grep -q 'MIRROR COPY' && tail -n +2 "$M4" | grep -qx 'old'; chk $? "CONTROL: after the killed run the file is stamped and still holds the old content"
+HOME="$ENV_DIR/home" HUB_DIR="$HUB" BE_DIR="$BEX" FH_MACHINE_ID=lanea FH_BE_TRACKS_FILE="$ENV_DIR/tracks.list" bash "$SCRIPT" --quiet >/dev/null 2>&1
+tail -n +2 "$M4" | grep -qx 'new'; chk $? "the next normal run delivered the new content (body now: $(tail -n +2 "$M4" | head -1))"
+
+echo "── L-RSF a failed rsync (exit 23, nothing copied) leaves the change visible: the next run delivers it (codex R3) ──"
+new_env lrsf
+: > "$ENV_DIR/tracks.list"; mkdir -p "$HUB/tracks/t1"; echo t1 >> "$ENV_DIR/tracks.list"
+printf 'old\n' > "$HUB/tracks/t1/f.md"; touch -t 202001010000 "$HUB/tracks/t1/f.md"
+HOME="$ENV_DIR/home" HUB_DIR="$HUB" BE_DIR="$BEX" FH_MACHINE_ID=lanea FH_BE_TRACKS_FILE="$ENV_DIR/tracks.list" bash "$SCRIPT" --quiet >/dev/null 2>&1
+MR="$BEX/tracks/t1/f.md"
+tail -n +2 "$MR" | grep -qx 'old'; chk $? "CONTROL: run 1 mirrored the old content"
+printf 'new\n' > "$HUB/tracks/t1/f.md"; touch -t 202101010000 "$HUB/tracks/t1/f.md"
+STUBR="$ENV_DIR/stubbin"; mkdir -p "$STUBR"
+printf '#!/bin/sh\nexit 23\n' > "$STUBR/rsync"; chmod +x "$STUBR/rsync"
+HOME="$ENV_DIR/home" HUB_DIR="$HUB" BE_DIR="$BEX" FH_MACHINE_ID=lanea FH_BE_TRACKS_FILE="$ENV_DIR/tracks.list" PATH="$STUBR:$PATH" bash "$SCRIPT" > "$ENV_DIR/out2" 2>&1
+head -1 "$MR" | grep -q 'MIRROR COPY' && tail -n +2 "$MR" | grep -qx 'old'; chk $? "CONTROL: after the failed rsync the file is stamped and still holds the old content"
+grep -q 'rsync exit 23' "$ENV_DIR/out2"; chk $? "the failed transfer is named in the log"
+HOME="$ENV_DIR/home" HUB_DIR="$HUB" BE_DIR="$BEX" FH_MACHINE_ID=lanea FH_BE_TRACKS_FILE="$ENV_DIR/tracks.list" bash "$SCRIPT" --quiet >/dev/null 2>&1
+tail -n +2 "$MR" | grep -qx 'new'; chk $? "the next normal run delivered the new content (body now: $(tail -n +2 "$MR" | head -1))"
+
 echo ""
 echo "── L15 store with a non-default branch checked out → rc=15, nothing written; back on the default → syncs (2026-12-16) ──"
 new_env l15
