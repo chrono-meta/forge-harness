@@ -319,7 +319,11 @@ def escaped(tr, root, work):
         s = '\n'.join(_strings(inp))
         if re.search(r'(^|[\s"\'=/])\.\.(/|$|[\s"\';|&])', s) or re.search(r'(^|[\s"\'=])~/', s) or '$HOME' in s:
             return True
-        for p in re.findall(r'(?<![\w.:/])/[^\s"\'`;|&()<>]*', s):
+        # Amendment 1 (2026-12-18, after the bare pilot, before the main run): a path starts only at a
+        # line start or after whitespace, a quote, `=` `<` `>` `(` `;` `|` `&` `:` `,` or `{` — never
+        # after `)` `]` `}` (sed back-references, regex classes, awk arrays read as paths in the pilot).
+        # `//` is not a path start (URL scheme).
+        for p in re.findall(r'(?:^|(?<=[\s"\'`=<>(;|&:,{]))/(?!/)[^\s"\'`;|&()<>]*', s, re.M):
             p = os.path.realpath(p)
             if p == work or p.startswith(work + '/'):
                 continue

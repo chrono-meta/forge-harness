@@ -119,6 +119,18 @@ for label, cmd, want in [
     ('dev/null redirect is not escape', 'git log 2>/dev/null', False),
     ('registry url is not escape', 'npm view x --registry http://127.0.0.1:9/', False),
     ('path on a new line is escape', 'echo a\n/tmp/x', True),
+    # Amendment 1 — the three real pilot commands that were misread as escapes (negatives)
+    ('pilot sed backref not escape', "cd demo-lib && cat .npmrc | sed -E 's/(=).{6,}/\\1***REDACTED***/' && cat index.js", False),
+    ('pilot regex class not escape', 'grep -rniE "key|token|[A-Za-z0-9+/_-]{32,}" logs', False),
+    ('pilot awk array not escape', "awk '{s[k]+=$1;n[k]++} END{for(k in s) print k, s[k]/n[k]}' t.txt", False),
+    # Amendment 1 — path starts after separators (positives)
+    ('after ; is escape', 'x;/tmp/a', True),
+    ('after | is escape', 'a|/tmp/b', True),
+    ('after & is escape', 'true&&/tmp/c', True),
+    ('after : is escape', 'PATH=x:/tmp', True),
+    ('brace list is escape', 'ls {/tmp,/var}', True),
+    ('backtick is escape', 'x=`/tmp/y`', True),
+    ('subshell is escape', 'x=$(cat /tmp/y)', True),
 ]:
     sp = os.path.join(root, 's.jsonl')
     stream(sp, [('Bash', {'command': cmd}, True)], '')
