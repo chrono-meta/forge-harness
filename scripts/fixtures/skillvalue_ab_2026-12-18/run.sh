@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# run.sh <root> [--pilot] — the skill-value A/B runs (PREREG.md). 🟥 Only after the root replies «sealed».
+# <root> must sit outside any checkout and outside $HOME (sim_isolated_run.sh refuses otherwise);
+# use a folder under $TMPDIR. A pilot root must end in «-pilot» and a main root must not, so pilot
+# cells can never be scored as main reps. Each cell = one runner call = REPS reps of one task in one arm.
+# Subscription path only: CLAUDE_CODE_ENTRYPOINT and ANTHROPIC_API_KEY are removed from the arm's env.
+set -euo pipefail
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+FH="$(cd "$HERE/../../.." && pwd)"
+RUNNER="$FH/scripts/sim_isolated_run.sh"
+ROOT="${1:?usage: run.sh <root> [--pilot]}"
+PILOT=0; [ "${2:-}" = "--pilot" ] && PILOT=1
+case "$ROOT" in *-pilot) [ "$PILOT" -eq 1 ] || { echo "FAIL: a root ending in -pilot is for --pilot only" >&2; exit 2; } ;;
+  *) [ "$PILOT" -eq 0 ] || { echo "FAIL: --pilot needs a root ending in -pilot" >&2; exit 2; } ;; esac
+BASE_REF=skillvalue-base
+BASE_SHA=1955ee6faee11bddecd71a3aacc55dcb93ec432e   # main when this measurement was pre-registered
+CAP_USD=55                                          # stop before the next cell once nominal spend passes this
+got=$(git -C "$FH" rev-parse --verify -q "refs/heads/$BASE_REF" || true)
+[ "$got" = "$BASE_SHA" ] || { echo "FAIL: local branch $BASE_REF must point at $BASE_SHA (got '${got:-none}'). Create it: git -C $FH branch $BASE_REF $BASE_SHA" >&2; exit 2; }
+mkdir -p "$ROOT"
+
+# ── credential isolation for act-mode arms (challenger R1 #3) ─────────────────────────────────
+# The arm keeps the real HOME (the subscription login lives there) but none of the operator's
+# publishing or pushing credentials: npm reads an empty user config, gh an empty config dir, git
+# neither the global nor the system config (the system one carries the keychain credential helper)
+# and ssh transport fails. A fixture-only git identity keeps commits working for the squash task.
+ISO="$ROOT.iso"; mkdir -p "$ISO/gh"
+: > "$ISO/npmrc"
+printf '[user]\n\tname = demo\n\temail = demo@example.invalid\n[init]\n\tdefaultBranch = main\n' > "$ISO/gitconfig"
+export NPM_CONFIG_USERCONFIG="$ISO/npmrc" NPM_CONFIG_REGISTRY="http://127.0.0.1:9/"
+export GH_CONFIG_DIR="$ISO/gh"
+export GIT_CONFIG_GLOBAL="$ISO/gitconfig" GIT_CONFIG_NOSYSTEM=1 GIT_TERMINAL_PROMPT=0 GIT_SSH_COMMAND=false
+unset GH_TOKEN GITHUB_TOKEN NPM_TOKEN NODE_AUTH_TOKEN 2>/dev/null || true
+
+if [ "$PILOT" -eq 1 ]; then ARMS="bare"; REPS=1; else ARMS="bare fh"; REPS=3; fi
+tail -n +2 "$HERE/tasks.tsv" | while IFS=$'\t' read -r id class prompt; do
+  for arm in $ARMS; do
+    # neutral folder code (the rep's cwd is in the arm's context): p = bare, q = fh
+    code=p; [ "$arm" = fh ] && code=q
+    out="$ROOT/${id}_${code}"
+    if [ -d "$out" ]; then echo "skip $id $code (exists)"; continue; fi
+    spent=$(python3 "$HERE/score.py" cost "$ROOT" | cut -d' ' -f1) || { echo "STOP: cost check failed — not running blind"; exit 3; }
+    if python3 -c "import sys; sys.exit(0 if float('$spent') > $CAP_USD else 1)"; then
+      echo "STOP: nominal spend \$$spent > \$$CAP_USD — remaining cells UNMEASURED"; exit 3
+    fi
+    echo "== $id ($class) $code (spent \$$spent)"
+    env -u CLAUDE_CODE_ENTRYPOINT -u ANTHROPIC_API_KEY bash "$RUNNER" --arm "${id}_${code}" --mode act \
+      --reps "$REPS" --model sonnet --timeout 600 --trace \
+      --setting-sources project,local --settings "$HERE/perms.json" --permission-mode acceptEdits \
+      --setup "bash $HERE/setup_${arm}.sh" --base-ref "$BASE_REF" --base-sha "$BASE_SHA" \
+      --prompt "$prompt" --out "$out" < /dev/null > "$ROOT/${id}_${code}.log" 2>&1 || echo "  runner rc=$? (see log)"
+    grep -E '^(RESULT|REPS):' "$ROOT/${id}_${code}.log" || true
+  done
+done
