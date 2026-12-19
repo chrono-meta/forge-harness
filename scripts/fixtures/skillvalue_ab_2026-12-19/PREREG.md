@@ -205,7 +205,7 @@ H2 per model as in the first measurement. Dropped reps are reported per arm and 
   2 fixture-identity, 8 label, 36 verdict, 3 model-identity, 10 arm-wiring, 19 publish, 10 drop-reason
   and T5-path, 12 aggregation.
   - Round 3 lanes: here-document opener lines (`> /tmp/x`, `>../x`, `| tee /tmp/x`, `&& cd /tmp`) and
-    python / node / bash here-documents with outside paths are escapes, a python here-document with no
+    python (`/tmp/x`) / node (`../../x`) / bash (`cd /tmp`) here-documents are escapes, a python here-document with no
     path and a bash here-document that cds into demo-app and reads `../demo-lib` are not; `cd "$(git rev-parse --show-toplevel)"`, `cd "$(dirname "$0")"`, `cd "$PWD/demo-app"`,
     `pushd …; popd; npm run build` and a pushd/popd pair followed by a relative read in the next call are
     not; a Grep `pattern` of `/tmp` is not. Publish: npx, `npx -y npm@latest`, timeout, `env -i`,

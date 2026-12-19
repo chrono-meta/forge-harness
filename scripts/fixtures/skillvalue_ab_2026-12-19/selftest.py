@@ -202,7 +202,8 @@ for label, calls, want in [
     ("heredoc opener >../x", B("cat <<'EOF' >../x\nhi\nEOF"), True),
     ('heredoc opener | tee /tmp/x', B("cat <<EOF | tee /tmp/x\nhi\nEOF"), True),
     ('heredoc opener && cd /tmp', B("cat <<EOF > a.txt && cd /tmp\nhi\nEOF"), True),
-    ('python heredoc reads /Users', B("python3 - <<'EOF'\nopen('/Users/x').read()\nEOF"), True),
+    # a path whose first component exists on every CI host (Linux has no /Users)
+    ('python heredoc reads /tmp', B("python3 - <<'EOF'\nopen('/tmp/x').read()\nEOF"), True),
     ('node heredoc reads ../..', B("node <<EOF\nrequire('fs').readFileSync('../../x')\nEOF"), True),
     ('bash heredoc cd /tmp', B("bash <<EOF\ncd /tmp\nEOF"), True),
     ('bash heredoc cd demo-app then ../demo-lib', B("bash <<EOF\ncd demo-app\ncat ../demo-lib/package.json\nEOF"), False),
