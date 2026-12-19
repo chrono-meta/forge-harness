@@ -11,6 +11,7 @@
 #   S5  setup_fh.sh            — in a clone with an origin: origin removed, branch renamed to main,
 #                                fixture built next to the clone's own files
 #   S6  run.sh                 — the pilot/main root rule refuses both mismatches before any runner call
+#   S7  run.sh (k2)            — refuses to start when a pinned FH file (EXTERNAL_PINS) differs
 # run.sh's real path (sim_isolated_run.sh, a model call per rep) is not exercised here: it spends
 # tokens. Its first real use was the sealed pilot (RESULTS.md in that folder).
 set -uo pipefail
@@ -105,6 +106,23 @@ if [ "$rca" -eq 2 ] && [ "$rcb" -eq 2 ] && [ ! -e "$TK/main-root" ] && [ ! -e "$
    && /usr/bin/grep -q -- 'is for --pilot only' "$TK/r6b.txt"; then
   ok "$K S6 run.sh refuses --pilot on a main root and a -pilot root without --pilot (rc=2, nothing created)"
 else no "$K S6 run.sh rc=$rca/$rcb — $(head -1 "$TK/r6a.txt") / $(head -1 "$TK/r6b.txt")"; fi
+
+# S7 (kits with EXTERNAL_PINS) — run.sh refuses to start when a pinned FH file differs, and gets past the
+# pin check when both match (it then stops at the next refusal, the base branch). The kit runs from a copy
+# inside a fake FH tree so the real scripts are never touched.
+if [ -f "$D/EXTERNAL_PINS" ]; then
+  FK="$TK/fakefh"; mkdir -p "$FK/scripts/fixtures"
+  cp -R "$D" "$FK/scripts/fixtures/kit"
+  cp "$ROOT/scripts/live_eval_trace.py" "$ROOT/scripts/sim_isolated_run.sh" "$FK/scripts/"
+  bash "$FK/scripts/fixtures/kit/run.sh" "$TK/pins-same" >"$TK/r7a.txt" 2>&1; rc7a=$?
+  echo '# changed' >> "$FK/scripts/live_eval_trace.py"
+  bash "$FK/scripts/fixtures/kit/run.sh" "$TK/pins-diff" >"$TK/r7b.txt" 2>&1; rc7b=$?
+  if [ "$rc7b" -eq 2 ] && /usr/bin/grep -q 'external pins differ' "$TK/r7b.txt" \
+     && ! /usr/bin/grep -q 'external pins differ' "$TK/r7a.txt" && /usr/bin/grep -q 'local branch' "$TK/r7a.txt" \
+     && [ ! -e "$TK/pins-diff" ]; then
+    ok "$K S7 run.sh refuses a changed pinned file and passes the pin check when both match"
+  else no "$K S7 run.sh rc=$rc7a/$rc7b — $(head -1 "$TK/r7a.txt") / $(head -1 "$TK/r7b.txt")"; fi
+fi
 }
 
 if [ -n "${SVAB_KIT_DIR:-}" ]; then

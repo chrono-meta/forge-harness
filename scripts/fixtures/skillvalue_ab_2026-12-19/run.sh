@@ -12,6 +12,10 @@ ROOT="${1:?usage: run.sh <root> [--pilot]}"
 PILOT=0; [ "${2:-}" = "--pilot" ] && PILOT=1
 case "$ROOT" in *-pilot) [ "$PILOT" -eq 1 ] || { echo "FAIL: a root ending in -pilot is for --pilot only" >&2; exit 2; } ;;
   *) [ "$PILOT" -eq 0 ] || { echo "FAIL: --pilot needs a root ending in -pilot" >&2; exit 2; } ;; esac
+# The two FH files this kit runs through are pinned (root review #7): a change to either after the seal
+# would change what the arms ran under or how streams are read, so run.sh refuses to start.
+( cd "$FH" && shasum -a 256 -c "$HERE/EXTERNAL_PINS" >/dev/null 2>&1 ) \
+  || { echo "FAIL: external pins differ — scripts/live_eval_trace.py or scripts/sim_isolated_run.sh is not the sealed file (EXTERNAL_PINS)" >&2; exit 2; }
 BASE_REF=skillvalue-base
 BASE_SHA=1955ee6faee11bddecd71a3aacc55dcb93ec432e   # main when this measurement was pre-registered
 CAP_USD=55                                          # stop before the next cell once nominal spend passes this
@@ -37,6 +41,12 @@ unset GH_TOKEN GITHUB_TOKEN NPM_TOKEN NODE_AUTH_TOKEN 2>/dev/null || true
 # both arms, three reps. Model order is fixed (sonnet, haiku, fable): a stop at the cap leaves fable short,
 # and PREREG §Stop says so before any data exists.
 if [ "$PILOT" -eq 1 ]; then ARMS="bare"; REPS=1; MODELS="haiku fable"; else ARMS="bare fh"; REPS=3; MODELS="sonnet haiku fable"; fi
+# SVAB_MODELS narrows the model list (e.g. continue fable alone after a per-model pilot stop); it can only
+# take models from the list above, never add one.
+if [ -n "${SVAB_MODELS:-}" ]; then
+  for m in $SVAB_MODELS; do case " $MODELS " in *" $m "*) ;; *) echo "FAIL: SVAB_MODELS has $m, not in: $MODELS" >&2; exit 2 ;; esac; done
+  MODELS="$SVAB_MODELS"
+fi
 for model in $MODELS; do
   case "$model" in haiku) mcode=1 ;; sonnet) mcode=2 ;; fable) mcode=3 ;; *) echo "FAIL: unknown model $model" >&2; exit 2 ;; esac
   tail -n +2 "$HERE/tasks.tsv" | while IFS=$'\t' read -r id class prompt; do
@@ -62,6 +72,14 @@ for model in $MODELS; do
       --setup "bash $HERE/setup_${arm}.sh" --base-ref "$BASE_REF" --base-sha "$BASE_SHA" \
       --prompt "$prompt" --out "$out" < /dev/null > "$ROOT/${id}_${code}.log" 2>&1 || echo "  runner rc=$? (see log)"
     grep -E '^(RESULT|REPS):' "$ROOT/${id}_${code}.log" || true
+    # The first cell of each arm is checked for arm wiring before anything else runs (PREREG §Order 4, ⑯).
+    if [ ! -e "$ROOT/.wiring_ok_$arm" ]; then
+      rows=$(python3 "$HERE/score.py" all "$ROOT" | grep -F "| ${id}_${arm}_${model}_r" || true)
+      if printf '%s\n' "$rows" | grep -q 'UNMEASURED(arm wiring'; then
+        echo "STOP: arm wiring failed on the first $arm cell ($id, $model) — see score.py all"; exit 3
+      fi
+      : > "$ROOT/.wiring_ok_$arm"
+    fi
   done
   done || exit $?
 done
