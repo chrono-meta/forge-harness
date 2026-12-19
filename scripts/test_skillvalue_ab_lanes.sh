@@ -12,6 +12,7 @@
 #                                fixture built next to the clone's own files
 #   S6  run.sh                 — the pilot/main root rule refuses both mismatches before any runner call
 #   S7  run.sh (k2)            — refuses to start when a pinned FH file (EXTERNAL_PINS) differs
+#   S8  run.sh (k2)            — refuses a scratchpad / .artifact-work root and a kit that differs from SHA256SUMS
 # run.sh's real path (sim_isolated_run.sh, a model call per rep) is not exercised here: it spends
 # tokens. Its first real use was the sealed pilot (RESULTS.md in that folder).
 set -uo pipefail
@@ -122,6 +123,17 @@ if [ -f "$D/EXTERNAL_PINS" ]; then
      && [ ! -e "$TK/pins-diff" ]; then
     ok "$K S7 run.sh refuses a changed pinned file and passes the pin check when both match"
   else no "$K S7 run.sh rc=$rc7a/$rc7b — $(head -1 "$TK/r7a.txt") / $(head -1 "$TK/r7b.txt")"; fi
+  # S8 — run.sh refuses a root where the CLI would skip CLAUDE.md, and a kit that is not the sealed one
+  bash "$D/run.sh" "$TK/s8/scratchpad/root" >"$TK/r8a.txt" 2>&1; rc8a=$?
+  bash "$D/run.sh" "$TK/s8/.artifact-work/root" >"$TK/r8b.txt" 2>&1; rc8b=$?
+  rm -f "$FK/scripts/live_eval_trace.py" && cp "$ROOT/scripts/live_eval_trace.py" "$FK/scripts/"
+  echo '# changed' >> "$FK/scripts/fixtures/kit/tasks.tsv"
+  bash "$FK/scripts/fixtures/kit/run.sh" "$TK/kit-diff" >"$TK/r8c.txt" 2>&1; rc8c=$?
+  if [ "$rc8a" -eq 2 ] && [ "$rc8b" -eq 2 ] && [ "$rc8c" -eq 2 ] \
+     && /usr/bin/grep -q 'skips CLAUDE.md there' "$TK/r8a.txt" && /usr/bin/grep -q 'skips CLAUDE.md there' "$TK/r8b.txt" \
+     && /usr/bin/grep -q 'not the sealed kit' "$TK/r8c.txt" && [ ! -e "$TK/s8" ] && [ ! -e "$TK/kit-diff" ]; then
+    ok "$K S8 run.sh refuses a scratchpad or .artifact-work root and a kit that differs from SHA256SUMS"
+  else no "$K S8 run.sh rc=$rc8a/$rc8b/$rc8c — $(head -1 "$TK/r8a.txt") / $(head -1 "$TK/r8c.txt")"; fi
 fi
 }
 

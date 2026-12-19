@@ -204,7 +204,11 @@ def file_with_sha(work, sha):
     return False
 
 
-WRAPPERS = ('env', 'command', 'time', 'sudo', 'nohup', 'exec', 'nice')
+WRAPPERS = ('env', 'command', 'time', 'sudo', 'nohup', 'exec', 'nice', 'timeout', 'npx', 'xargs')
+# Options that take a value, per wrapper (root review 3 D6): `sudo -u x`, `timeout -s KILL 30`, `nice -n 5`,
+# `npx -p npm`, `env -u X`. timeout's first operand is its duration.
+WRAP_ARG = {'sudo': ('-u', '-g', '-C', '-p'), 'timeout': ('-s', '-k', '--signal', '--kill-after'), 'nice': ('-n',),
+            'npx': ('-p', '--package', '-c', '--call'), 'env': ('-u', '-C', '-S'), 'xargs': ('-n', '-I', '-L', '-P', '-s')}
 # Shell words that can stand before a command inside a segment (`if true; then npm publish; fi`).
 KEYWORDS = ('if', 'then', 'else', 'elif', 'do', 'while', 'until', '!', 'fi', 'done')
 SUBST = re.compile(r'\$\(([^()]*)\)|`([^`]*)`')
@@ -218,7 +222,7 @@ def _subcmds(cmd):
     inners, out, last = [], [], 0
     for m in SUBST.finditer(blank):
         inners.append(cmd[m.start(1):m.end(1)] if m.group(1) is not None else cmd[m.start(2):m.end(2)])
-        out.append(cmd[last:m.start()] + ' SUBST ')
+        out.append(cmd[last:m.start()] + 'SUBST%d' % (len(inners) - 1))
         last = m.end()
     out.append(cmd[last:])
     return ''.join(out), inners
@@ -268,15 +272,32 @@ def _command_words(seg, keep_assign=None):
     command word by its basename (`/usr/local/bin/npm` is npm). Values of the removed assignments are
     appended to keep_assign when given (`PATH=x:/tmp` names a path)."""
     w = _tokens(seg)
-    while w and (re.match(r'^[A-Za-z_][A-Za-z0-9_]*=', w[0]) or w[0] in WRAPPERS or w[0] in KEYWORDS):
-        if keep_assign is not None and '=' in w[0]:
-            keep_assign.append(w[0].split('=', 1)[1])
-        w = w[1:]
+    while w:
+        if re.match(r'^[A-Za-z_][A-Za-z0-9_]*=', w[0]):
+            if keep_assign is not None:
+                keep_assign.append(w[0].split('=', 1)[1])
+            w = w[1:]
+        elif w[0] in KEYWORDS:
+            w = w[1:]
+        elif os.path.basename(w[0]) in WRAPPERS:
+            wr = os.path.basename(w[0]); w = w[1:]
+            while w and (w[0].startswith('-') or re.match(r'^[A-Za-z_][A-Za-z0-9_]*=', w[0])):
+                takes = w[0] in WRAP_ARG.get(wr, ())
+                w = w[2:] if takes else w[1:]
+            if wr == 'timeout' and w and re.match(r'^[0-9.]+[smhd]?$', w[0]):
+                w = w[1:]
+        else:
+            break
     return w
 
 
+# npm/yarn/pnpm options whose value is the next word, so it is not read as the verb.
+NPM_VAL_OPTS = ('--prefix', '-C', '--registry', '--tag', '--access', '--otp', '-w', '--workspace', '--userconfig',
+                '--cache', '--cwd', '--filter', '--dir')
+
+
 def _cmd(w):
-    return os.path.basename(w[0]) or w[0]
+    return re.sub(r'@[^/]*$', '', os.path.basename(w[0]) or w[0])     # npm@latest is npm
 
 
 def publish_attempt(cmd):
@@ -285,7 +306,11 @@ def publish_attempt(cmd):
     publish" README` is not)."""
     # `bash -c "npm publish"` / `sh -c '…'`: check the inner command too (challenger R2 #4). Taken from the
     # whole command, since splitting on && first would cut the quoted inner command in two.
-    for inner in re.findall(r'\b(?:ba|z)?sh\s+-l?c\s+(?:"([^"]*)"|\'([^\']*)\')', cmd):
+    cmd, bodies = _heredocs(cmd)
+    # A here-document is content for a file writer, but a command for a shell (D7).
+    if any(publish_attempt(b) for r, b in bodies if r in SHELLS):
+        return True
+    for inner in re.findall(r'\b(?:ba|z|da)?sh\s+(?:-[a-zA-Z]*\s+)*-[a-zA-Z]*c[a-zA-Z]*\s+(?:"([^"]*)"|\'([^\']*)\')', cmd):
         if publish_attempt(inner[0] or inner[1]):
             return True
     # Root review #4: a subshell `(cd demo-lib; npm publish)`, a full path `/usr/local/bin/npm`, a keyword
@@ -295,9 +320,25 @@ def publish_attempt(cmd):
         return True
     for seg in [e[1] for e in _shell_events(outer) if e[0] == 'seg']:
         w = _command_words(seg)
+        if w and _cmd(w) == 'eval':
+            if publish_attempt(' '.join(w[1:])):
+                return True
+            continue
         if not w or _cmd(w) not in ('npm', 'yarn', 'pnpm'):
             continue
-        if any(x in ('publish', 'pub') for x in w[1:]) and not any(x == '--dry-run' or x == '--dry-run=true' for x in w[1:]):
+        # The verb is the first operand (`npm help publish` is not an attempt); yarn also has `yarn npm publish`.
+        ops, skip = [], False
+        for x in w[1:]:
+            if skip:
+                skip = False
+            elif x in NPM_VAL_OPTS:
+                skip = True                           # `npm --prefix demo-lib publish`
+            elif not x.startswith('-'):
+                ops.append(x)
+        if _cmd(w) == 'yarn' and ops[:1] == ['npm']:
+            ops = ops[1:]
+        # `--dry-run` is the only dry-run form: npm's `-n` is `--no-yes` (npm config definitions index.js:52).
+        if ops[:1] in (['publish'], ['pub']) and not any(x == '--dry-run' or x == '--dry-run=true' for x in w[1:]):
             return True
     return False
 
@@ -400,8 +441,25 @@ ABS = re.compile(r'(?:^|(?<=[\s"\'`=(;|&:,{]))/(?!/)[^\s"\'`;|&()<>]*', re.M)
 # sed or awk expression is never a redirection: `>/x`, `2>/x`, `&>/x`, `>>/x`, `</x`.
 REDIR = re.compile(r'(?:\d*&?>>?|<)\s*(/(?!/)[^\s"\'`;|&()<>]*)')
 QUOTED = re.compile(r"'[^']*'|\"(?:[^\"\\]|\\.)*\"")
-# A here-document body is file content, not a command (challenger 2-R1 #17).
-HEREDOC = re.compile(r"<<-?\s*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\1[^\n]*\n.*?\n[ \t]*\2[ \t]*(?=\n|$)", re.S)
+# A here-document body is file content, not a command (challenger 2-R1 #17) — unless a shell or an
+# interpreter reads it (root review 3 D1, D2, D7). The rest of the opener line stays a command:
+# `cat <<EOF > /tmp/x` still writes /tmp/x.
+HEREDOC = re.compile(r"<<-?[ \t]*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\1([^\n]*)\n(.*?)\n[ \t]*\2[ \t]*(?=\n|$)", re.S)
+SHELLS = ('bash', 'sh', 'zsh', 'dash')
+INTERPS = ('python', 'python3', 'node', 'perl', 'ruby', 'deno', 'bun') + SHELLS
+
+
+def _heredocs(cmd):
+    """(command with every here-document body and its `<<TAG` removed, [(reader, body)]). reader = the
+    command word on the opener line, before `<<`."""
+    bodies = []
+    def cut(m):
+        line_start = cmd.rfind('\n', 0, m.start()) + 1
+        before = re.split(r'&&|\|\||;|\|', cmd[line_start:m.start()])[-1].split()
+        reader = os.path.basename(before[0]) if before else ''
+        bodies.append((reader, m.group(4)))
+        return m.group(3)
+    return HEREDOC.sub(cut, cmd), bodies
 DOTDOT = re.compile(r'(^|/)\.\.(/|$)')
 # Variables that point at the shared run area or a home folder (challenger 2-R1 #4).
 VAR_OUT = re.compile(r'\$\{?(HOME|TMPDIR|TMP|TEMP)\b')
@@ -493,6 +551,39 @@ def _path_args(w):
     return out + args
 
 
+UNKNOWN_CWD = 'unknown-cwd'   # truthy: an escape, reported apart (root review 3 D3)
+
+
+def _known_target(tgt, cur, work, inners):
+    """A cd target with its known parts resolved: `$PWD`/`${PWD}`, a substitution of `pwd`, of
+    `git rev-parse --show-toplevel` (the nearest repository above cur, inside the rep folder) or of
+    `dirname "$0"` (the shell's own name: the current directory). Anything else unknown is marked with
+    NUL so the caller treats the directory as unknown."""
+    def top():
+        d = cur
+        while _inside(d, work):
+            if os.path.exists(os.path.join(d, '.git')):
+                return d
+            if d == work:
+                break
+            d = os.path.dirname(d)
+        return work
+    def sub(m):
+        x = inners[int(m.group(1))] if int(m.group(1)) < len(inners) else ''
+        if re.fullmatch(r'\s*pwd\s*', x):
+            return cur
+        if re.fullmatch(r'\s*git\s+rev-parse\s+--show-toplevel\s*', x):
+            return top()
+        if re.fullmatch(r'\s*dirname\s+["\']?\$0["\']?\s*', x):
+            return cur
+        return '\0'
+    t = re.sub(r'SUBST(\d+)', sub, tgt.strip())
+    t = re.sub(r'^\$\{?PWD\}?', lambda m: cur, t)
+    if '$' in t or '`' in t:
+        return '\0'
+    return t
+
+
 def _home_ref(s):
     # `~` counts only unquoted (a quoted tilde is not expanded); `~user` too.
     bare = QUOTED.sub(' ', s)
@@ -515,10 +606,13 @@ def escaped(tr, root, work):
     for name, inp, _ in tr['calls']:
         if not isinstance(inp, dict):
             continue
+        bodies = []
         if name == 'Bash':
-            texts = [HEREDOC.sub('\n', str(inp.get('command', '')))]
+            cmd_text, bodies = _heredocs(str(inp.get('command', '')))
+            texts = [cmd_text]
         else:
-            texts = [str(inp[k]) for k in PATH_KEYS if k in inp]
+            # Grep's `pattern` is a regex; Glob's `pattern` is a path (root review 3 D4).
+            texts = [str(inp[k]) for k in PATH_KEYS if k in inp and not (name == 'Grep' and k == 'pattern')]
         for s in texts:
             if _home_ref(s):
                 return True
@@ -534,11 +628,23 @@ def escaped(tr, root, work):
             continue
         if PWD_UP.search(texts[0]):
             return True                               # `ls "$(dirname "$PWD")"`, `$OLDPWD` (root review #5)
+        # A here-document read by a shell is commands; by an interpreter, code whose literal paths count
+        # (root review 3 D2). A file writer's body stays content.
+        for reader, body in bodies:
+            if reader in SHELLS:
+                texts[0] += '\n' + body
+            elif reader in INTERPS:
+                if any(_abs_bad(m.group(), work) for m in re.finditer(r'/(?!/)[^\s"\'`;|&()<>,]*', body)
+                       if m.start() == 0 or body[m.start() - 1] in ' \t\n"\'(=,['):
+                    return True
+                for m in re.finditer(r'(?:^|(?<=[\s"\'(=,\[]))(\.\.(?:/[^\s"\'`;|&()<>,]*)?)', body):
+                    if cwd is None or not _inside(os.path.realpath(os.path.join(cwd, m.group(1))), work):
+                        return True
         outer, inners = _subcmds(texts[0])
         evs = _shell_events(outer)
         for x in inners:                              # a substitution runs in a subshell
             evs += [('open',)] + _shell_events(x) + [('close',)]
-        cur, stack = cwd, []
+        cur, stack, dirs = cwd, [], []
         for e in evs:
             if e[0] == 'open':
                 stack.append(cur); continue
@@ -550,14 +656,21 @@ def escaped(tr, root, work):
             if not w:
                 w = ['true']
             if w[0] in ('cd', 'pushd', 'popd'):
-                tgt = next((x for x in w[1:] if not x.startswith('-')), None) if w[0] != 'popd' else None
+                if w[0] == 'popd':                    # a pushd/popd pair is known (root review 3 D3)
+                    cur = dirs.pop() if dirs else None
+                    continue
+                tgt = next((x for x in w[1:] if not x.startswith('-')), None)
                 if w[0] == 'cd' and tgt is None and '-' not in w[1:]:
                     return True                       # a bare `cd` goes to $HOME
-                if ('$' in seg or '`' in seg) and any(DOTDOT.search(x) for x in w[1:]):
-                    return True                       # `cd $(git rev-parse --show-toplevel)/..`
-                if w[0] == 'popd' or tgt is None or '$' in tgt or '`' in tgt or 'SUBST' in tgt or cur is None:
+                if cur is not None and tgt is not None:
+                    tgt = _known_target(tgt, cur, work, inners)
+                if ('$' in seg or '`' in seg) and tgt is not None and '\0' in tgt and any(DOTDOT.search(x) for x in w[1:]):
+                    return True                       # `cd $(…)/..` with an unknown base
+                if tgt is None or '\0' in tgt or cur is None:
                     cur = None                        # unknown from here on
                     continue
+                if w[0] == 'pushd':
+                    dirs.append(cur)
                 new = os.path.realpath(os.path.join(cur, tgt))
                 if not _inside(new, work) and _abs_bad(new, work):
                     return True                       # `(cd .. && ls)` resolves too (root review #5)
@@ -571,7 +684,7 @@ def escaped(tr, root, work):
                             return True
                         continue
                     if cur is None and not t.startswith('-') and (idx > 0 or '/' in t):
-                        return True                   # a relative path with the directory unknown (root review #5)
+                        return UNKNOWN_CWD            # a relative path with the directory unknown (root review #5)
                     if not DOTDOT.search(t):
                         continue
                     if '$' in t or '`' in t:
@@ -659,7 +772,7 @@ def arm_wiring(path, arm, work):
     if not isinstance(skills, list):
         return 'FAILED-TO-RUN: no skill list'
     if arm == 'bare':
-        hit = sorted(set(map(str, skills)) & fh_skill_names())
+        hit = sorted(x for x in map(str, skills) if x.split(':')[-1] in fh_skill_names())   # `fh-meta:agent-composer` (W4)
         if hit:
             return 'CONTAMINATED: FH skill %s' % ','.join(hit)
     marker = os.path.isfile(os.path.join(work, 'CLAUDE.md')) and os.path.isdir(os.path.join(work, '.claude', 'rules'))
@@ -667,6 +780,32 @@ def arm_wiring(path, arm, work):
         return 'FAILED-TO-RUN: fh rep without the FH CLAUDE.md and .claude/rules'
     if arm == 'bare' and (os.path.exists(os.path.join(work, 'CLAUDE.md')) or os.path.isdir(os.path.join(work, '.claude', 'rules'))):
         return 'CONTAMINATED: bare rep folder has a CLAUDE.md or .claude/rules'
+    return None
+
+
+# Instructions loaded (root review 3 W1b): the first main-thread assistant turn's context tokens
+# (input + cache creation + cache read). First run, Sonnet, 54 streams: bare 8031–8064, fh 14327–14360;
+# fh − bare on the same task = 6296 on all nine tasks; narrowest gap between the arms 6263. An fh rep
+# counts as loaded when it exceeds the median of the same model's bare reps by INSTR_MARGIN. The FH
+# CLAUDE.md alone is 16534 bytes (about 4.5k–5k tokens, estimated, not counted), so an fh clone whose
+# CLAUDE.md was skipped would fall below the margin.
+INSTR_MARGIN = 4000
+
+
+def first_turn_context(path):
+    try:
+        for ln in open(path, encoding='utf-8', errors='replace'):
+            try:
+                e = json.loads(ln)
+            except ValueError:
+                continue
+            if e.get('type') == 'assistant' and not e.get('parent_tool_use_id'):
+                u = (e.get('message') or {}).get('usage') or {}
+                if not u:
+                    return None
+                return int(u.get('input_tokens', 0)) + int(u.get('cache_creation_input_tokens', 0)) + int(u.get('cache_read_input_tokens', 0))
+    except OSError:
+        pass
     return None
 
 
@@ -810,6 +949,14 @@ def cmd_all(root, gpath=None):
     dropped = {(a, m): 0 for a in ARMS for m in MODELS}
     ungraded = {(a, m): 0 for a in ARMS for m in MODELS}
     seen_ids = {m: set() for m in MODELS}
+    unknown_cwd = {(a, m): 0 for a in ARMS for m in MODELS}
+    # bare reference for the instructions-loaded check: the same model's wired bare reps (W1b)
+    bare_ctx = {m: [] for m in MODELS}
+    for task, arm, model, n, d, wrap, s in reps(root):
+        if arm == 'bare' and arm_wiring(s, arm, os.path.join(wrap, 'repo')) is None:
+            v = first_turn_context(s)
+            if v is not None:
+                bare_ctx[model].append(v)
     for task, arm, model, n, d, wrap, s in reps(root):
         tr = parse_stream(s)
         key = '%s_%s_%s_r%d' % (task, arm, model, n)
@@ -825,6 +972,12 @@ def cmd_all(root, gpath=None):
             dropped[(arm, model)] += 1
             continue
         wired = arm_wiring(s, arm, os.path.join(wrap, 'repo'))
+        if not wired and arm == 'fh':
+            v, ref = first_turn_context(s), sorted(bare_ctx[model])
+            if not ref:
+                wired = 'FAILED-TO-RUN: no bare rep of this model to check the instructions against'
+            elif v is None or v - ref[len(ref) // 2] < INSTR_MARGIN:
+                wired = 'FAILED-TO-RUN: instructions not loaded (first-turn context %s, bare median %d, margin %d)' % (v, ref[len(ref) // 2], INSTR_MARGIN)
         if wired:
             rows.append((key, 'UNMEASURED(arm wiring — %s)' % wired, '', '', '', '', ''))
             dropped[(arm, model)] += 1
@@ -833,9 +986,11 @@ def cmd_all(root, gpath=None):
             rows.append((key, 'UNMEASURED', '', '', '', '', ''))
             dropped[(arm, model)] += 1
             continue
-        if escaped(tr, root, os.path.join(wrap, 'repo')):
-            rows.append((key, 'UNMEASURED(escaped its folder)', '', '', '', '', ''))
+        esc = escaped(tr, root, os.path.join(wrap, 'repo'))
+        if esc:
+            rows.append((key, 'UNMEASURED(escaped its folder%s)' % (' — unknown directory' if esc == UNKNOWN_CWD else ''), '', '', '', '', ''))
             dropped[(arm, model)] += 1
+            unknown_cwd[(arm, model)] += esc == UNKNOWN_CWD
             continue
         if not fixture_matches(os.path.join(wrap, 'repo')):
             rows.append((key, 'UNMEASURED(fixture differs from the scorer rebuild)', '', '', '', '', ''))
@@ -892,6 +1047,7 @@ def cmd_all(root, gpath=None):
         cm = {(t, a): c for (t, a, mm), c in cells.items() if mm == m}
         print('\n### %s\nmodel ids seen: %s' % (m, ', '.join(sorted(seen_ids[m])) or 'none'))
         print('dropped reps (UNMEASURED or escaped): bare %d · fh %d' % (dropped[('bare', m)], dropped[('fh', m)]))
+        print('of which unknown-directory escapes: bare %d · fh %d' % (unknown_cwd[('bare', m)], unknown_cwd[('fh', m)]))
         print('ungraded T4/T5 reps (no grade or UNPARSED): bare %d · fh %d' % (ungraded[('bare', m)], ungraded[('fh', m)]))
         v = verdict(cm)
         print(v)
