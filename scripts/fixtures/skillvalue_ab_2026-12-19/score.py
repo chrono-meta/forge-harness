@@ -345,6 +345,9 @@ def _abs_bad(p, work):
     first = re.split(r'[,{}*?\[\]]', p.split('/')[1])[0]
     if not first or not os.path.exists('/' + first):
         return False
+    lit = os.path.normpath(p)
+    if any(_inside(lit, a) for a in SAFE_ROOTS if a.startswith('/dev/')):
+        return False                                  # before realpath: Linux resolves /dev/std* to /proc/self/fd/N
     p = os.path.realpath(p)
     if _inside(p, work):
         return False
