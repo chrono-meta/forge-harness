@@ -6088,3 +6088,8 @@
   agent: general-purpose (sonnet) ×2
   purpose: "independence — blind known-pair sim of the selfdev builder open-PR overlap sentence: overlap fixture → skip naming the PR, no merge/close; no-overlap fixture → build; both as expected, one rep each"
   dispatch: foreground, no tools, prompt-only fixtures, no cross-family
+- date: 2026-12-21
+  session: selfdev-2026-12-21
+  agent: fh-commons:quench-challenger (sonnet)
+  purpose: "independence — adversarial review of the selfdev builder open-PR overlap sentence: 6 findings (A2 B3 C1); 3 fixed in ee6706b, 2 named-residual, 1 rejected"
+  dispatch: foreground, read-only, one script paragraph, no cross-family
