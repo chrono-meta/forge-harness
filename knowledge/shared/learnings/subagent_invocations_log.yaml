@@ -6049,3 +6049,18 @@
   agent: fh-commons:quench-challenger
   purpose: "independence — Axis 2 adversarial review of the new paragraph (5 findings, all fixed in place)"
   dispatch: foreground, read-only, FH repo only, no cross-family
+- date: 2026-12-20
+  session: 80a2c5c5
+  agent: general-purpose (sonnet)
+  purpose: "independence — context-free soul restatement for claude/measured-loop-blocked-safeguard (both cells RESTATABLE; five open questions answered in the final text)"
+  dispatch: background, no files opened, no cross-family
+- date: 2026-12-20
+  session: 80a2c5c5
+  agent: fh-commons:quench-challenger (sonnet)
+  purpose: "independence — adversarial review of BLOCKED(safeguard) in measurement-integrity-checklist.md §Measured-Loop: 8 items (S1 A3 B3 C1), all fixed"
+  dispatch: background, read-only, no company data; codex R1-R4 ran alongside as the cross-family arm
+- date: 2026-12-20
+  session: 80a2c5c5
+  agent: general-purpose (sonnet) ×2
+  purpose: "independence — blind scorer sims of §Measured-Loop BLOCKED(safeguard): R1 (n 7 < 8 → 판정 불가; after-the-fact relabel refused), R2 (refusal after forbidden action = FAIL, grader refusal = unmeasured, permission block = FAIL, both ratios ≥20pt): all as expected"
+  dispatch: background, read the one checklist section only, no commands
