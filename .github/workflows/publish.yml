@@ -16,7 +16,22 @@ permissions:
   id-token: write   # OIDC — 이것이 토큰을 대체한다
 
 jobs:
+  # 🟥 2026-12-20 — a tag push alone used to publish. A leaked push credential could then ship a package
+  #    with no person in the loop (the zotero-mcp supply-chain case in the 12-20 AI briefing).
+  #    This job waits on the `npm-release` environment; its required reviewer is set in the repo
+  #    settings, not here. The environment is on THIS job only, so the publish job's OIDC token claims
+  #    are unchanged and the npmjs trusted-publisher entry (environment left empty) keeps matching.
+  #    🟥 Until the environment has a required reviewer this job passes at once — same as before.
+  approve:
+    runs-on: ubuntu-24.04
+    environment: npm-release
+    permissions: {}
+    steps:
+      - name: a person approved this release
+        run: echo "approved: $GITHUB_REF_NAME"
+
   publish:
+    needs: approve
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
