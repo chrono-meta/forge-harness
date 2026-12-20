@@ -650,8 +650,13 @@ def score_run(live_rows, run_root, ids_in_order, threshold, model, reps=1):
         # A probe with no `behave:` or a rep with no trace is MENTION-ONLY — its PASS reads a text.
         row['scored_by'] = ('BEHAVIOUR' if behave and ran_reps and len(b_reps) == len(ran_reps)
                             else 'MENTION-ONLY')
-        row['behave'] = ('%d/%d did · control %d/%d' % (sum(1 for b in b_reps if b[0]), len(b_reps),
-                         sum(1 for b in b_reps if b[1]), len(b_reps))) if b_reps else ('no trace' if behave else '-')
+        # The control arm is expected NOT to do the behave action (a control that does it makes the rep
+        # UNCALIBRATED, above), so «control 0/N» is the expected reading, not a second failure — say so in
+        # the cell (2026-12-20: «control 0/3» beside a capability FAIL was read as «the control fails too»).
+        _bc = sum(1 for b in b_reps if b[1])
+        row['behave'] = ('%d/%d did · control %d/%d%s' % (sum(1 for b in b_reps if b[0]), len(b_reps),
+                         _bc, len(b_reps), ' (expected 0)' if _bc == 0 else ' (expected 0 — UNCALIBRATED)')
+                         ) if b_reps else ('no trace' if behave else '-')
         row['inventory'] = (('%d distinct' % len(inventories)) if inventories else 'UNMEASURED (no trace)') + \
                            ((' · %d trace(s) without init' % inv_unknown) if inv_unknown else '')
         row['_inventories'] = sorted(inventories)
