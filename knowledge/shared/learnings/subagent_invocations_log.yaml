@@ -6034,3 +6034,18 @@
   agent: general-purpose (sonnet) ×2
   purpose: "independence — context-free soul restatement for claude/skillvalue-2nd-1219 (R1 success GUESS → rewritten; R2 success restated correctly with three scope questions, answered in the final line; never-do RESTATABLE both)"
   dispatch: background, no files opened, no cross-family
+- date: 2026-12-20
+  session: selfdev-launchd
+  agent: general-purpose (sonnet)
+  purpose: "independence — context-free soul restatement for auto/selfdev-2026-12-20-1 (AQ-20261219-1; both cells RESTATABLE; asked whether inconclusive counts as unmeasured → answered in the text)"
+  dispatch: foreground, no files opened, no cross-family
+- date: 2026-12-20
+  session: selfdev-launchd
+  agent: general-purpose (sonnet) ×6
+  purpose: "independence — blind target-tier sim, ARM new §Measured-Loop text vs CTRL main text on temp copies, 3 reps each, sealed PASS rule: ARM 3/3 · CTRL 0/3"
+  dispatch: foreground, read-only, one temp file each, no cross-family
+- date: 2026-12-20
+  session: selfdev-launchd
+  agent: fh-commons:quench-challenger
+  purpose: "independence — Axis 2 adversarial review of the new paragraph (5 findings, all fixed in place)"
+  dispatch: foreground, read-only, FH repo only, no cross-family
