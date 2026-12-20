@@ -17,7 +17,7 @@ When a **sister asset** (another team in the organization · external frontier �
   name which of our assets it touches (skills, agents, field harnesses) — open the hits, the match is a
   lexical selector. When the work lands, close the row with
   `python3 scripts/absorption_queue.py close <ID> --status landed --evidence "PR #N"`, or
-  `--status deferred` / `--status declined` with `--evidence "<reason>"` for the parts you did not take. Material the operator brings is
+  `--status deferred` / `--status declined` with `--evidence "<reason>"` for the parts you did not take. Before copying, installing or running code or text from that material, do the step-1 license read; a license stop blocks only that part, not the requested work. Material the operator brings is
   a claim about *their* setting: re-measure before writing its numbers as ours. Measured 2026-10-28: a talk
   summary plus a repo link handed in by the operator drove the largest ko-tech-writer change of the week, and
   which asset it belonged to was decided by recall alone.
@@ -35,7 +35,8 @@ When a **sister asset** (another team in the organization · external frontier �
   category no listed condition named. That is the normalization reflex `CLAUDE.md
   §Envelope-Boundary Discipline` exists to counter, reproduced inside the protocol meant to catch it.
   **The tell**: if you can answer *"what does it do that ours doesn't?"* — you have already done
-  step 1's resolution-difference analysis, and owe steps 2–3.
+  step 1's resolution-difference analysis, and owe steps 2–3. Step 1's license read is owed earlier,
+  when you pick the outside asset — before its first install or run.
 
 ## Lightweight path (C-tier — cheap debt entry)
 
@@ -50,6 +51,7 @@ the wide net stay wide.
 ## 3 steps after detection
 
 1. **Asset identity confirmation (5 min)** — Confirm creation date · author · access scope (internal-public·open-source) · scope in one line. Identify **resolution difference** from the hub's corresponding asset.
+   **Before you copy, install or run code or text from an outside third-party asset, open its actual license text** (LICENSE, NOTICE, any terms in the README) — the SPDX id or a manifest's `license` field is not the check. If a clause excludes Claude or Anthropic from the use you intend, or bars AI-agent use, or a third-party repo or package has no license text, do not copy, install or run it: ask the operator (no operator present → add an absorption-queue row if there is none and close it `deferred` with `--evidence "license: <the clause, or: no license text>"`). Other AI clauses (a training-only ban, say) are a note in the audit, not a stop. Already installed or run (ACTIVE ADOPTION): check now, and stop using it on a hit. Reading an article and rebuilding the idea in our own words needs no license check; an internal or operator-owned asset with no license text is noted and used.
 
 2. **Cross-audit session creation** — Record comparison in `tracks/_audit/session_YYYY_MM_DD_{slug}.md`. Minimum contents:
    - Position comparison table of the two assets (perspective · axis basis · conclusion method)
