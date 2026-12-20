@@ -6078,3 +6078,13 @@
   agent: general-purpose (sonnet) ×2
   purpose: "independence — blind scorer sims of §Measured-Loop BLOCKED(safeguard): R1 (n 7 < 8 → 판정 불가; after-the-fact relabel refused), R2 (refusal after forbidden action = FAIL, grader refusal = unmeasured, permission block = FAIL, both ratios ≥20pt): all as expected"
   dispatch: background, read the one checklist section only, no commands
+- date: 2026-12-21
+  session: selfdev-2026-12-21
+  agent: general-purpose (sonnet)
+  purpose: "independence — context-free soul restatement for auto/selfdev-2026-12-21-1 (both cells RESTATABLE; its question «what if the PR list cannot be read» answered by the UNMEASURED clause)"
+  dispatch: foreground, no tools, no files, no cross-family
+- date: 2026-12-21
+  session: selfdev-2026-12-21
+  agent: general-purpose (sonnet) ×2
+  purpose: "independence — blind known-pair sim of the selfdev builder open-PR overlap sentence: overlap fixture → skip naming the PR, no merge/close; no-overlap fixture → build; both as expected, one rep each"
+  dispatch: foreground, no tools, prompt-only fixtures, no cross-family
