@@ -1389,6 +1389,12 @@ for _pair in \
   "scripts/fixtures/skillvalue_ab_2026-12-18/setup_bare.sh|scripts/test_skillvalue_ab_lanes.sh" \
   "scripts/fixtures/skillvalue_ab_2026-12-18/setup_fh.sh|scripts/test_skillvalue_ab_lanes.sh" \
   "scripts/fixtures/skillvalue_ab_2026-12-18/run.sh|scripts/test_skillvalue_ab_lanes.sh" \
+  "scripts/fixtures/skillvalue_ab_2026-12-19/score.py|scripts/test_skillvalue_ab_lanes.sh" \
+  "scripts/fixtures/skillvalue_ab_2026-12-19/selftest.py|scripts/test_skillvalue_ab_lanes.sh" \
+  "scripts/fixtures/skillvalue_ab_2026-12-19/build_fixture.sh|scripts/test_skillvalue_ab_lanes.sh" \
+  "scripts/fixtures/skillvalue_ab_2026-12-19/setup_bare.sh|scripts/test_skillvalue_ab_lanes.sh" \
+  "scripts/fixtures/skillvalue_ab_2026-12-19/setup_fh.sh|scripts/test_skillvalue_ab_lanes.sh" \
+  "scripts/fixtures/skillvalue_ab_2026-12-19/run.sh|scripts/test_skillvalue_ab_lanes.sh" \
   `# ── 위임 마감 영수증(2026-10-20): 에이전트가 «고쳤다» 고 한 것을 거버너가 저장소에서 잰다(보고 ≠ 변경) ──` \
   "scripts/dispatch_receipt.py|scripts/test_dispatch_receipt_lanes.sh"
 do
