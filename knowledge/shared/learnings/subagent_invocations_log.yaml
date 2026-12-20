@@ -6024,3 +6024,13 @@
   agent: general-purpose (sonnet)
   purpose: "independence — context-free soul restatement for selfdev/cart-benchcheck-f1 (both cells RESTATABLE; flagged byte-identical vs provenance collision — checked, the lab script carries no provenance text)"
   dispatch: foreground, no files opened, no cross-family
+- date: 2026-12-19
+  session: 65d717b0
+  agent: fh-commons:quench-challenger (sonnet)
+  purpose: "independence — adversarial review of the second skill-value prereg (scripts/fixtures/skillvalue_ab_2026-12-19) before seal: 17 items (S2 A8 B7), 14 fixed, 3 named in PREREG"
+  dispatch: background, read-only, synthetic fixtures (no company data), no cross-family
+- date: 2026-12-19
+  session: 65d717b0
+  agent: general-purpose (sonnet) ×2
+  purpose: "independence — context-free soul restatement for claude/skillvalue-2nd-1219 (R1 success GUESS → rewritten; R2 success restated correctly with three scope questions, answered in the final line; never-do RESTATABLE both)"
+  dispatch: background, no files opened, no cross-family

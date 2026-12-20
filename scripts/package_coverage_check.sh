@@ -74,6 +74,13 @@ ACCEPTED_ABSENT=(
   "scripts/fixtures/skillvalue_ab_2026-12-18/setup_bare.sh"
   "scripts/fixtures/skillvalue_ab_2026-12-18/setup_fh.sh"
   "scripts/fixtures/skillvalue_ab_2026-12-18/run.sh"
+  # 2026-12-19 — the second skill-value kit (three models), same reason as the first kit above.
+  "scripts/fixtures/skillvalue_ab_2026-12-19/score.py"
+  "scripts/fixtures/skillvalue_ab_2026-12-19/selftest.py"
+  "scripts/fixtures/skillvalue_ab_2026-12-19/build_fixture.sh"
+  "scripts/fixtures/skillvalue_ab_2026-12-19/setup_bare.sh"
+  "scripts/fixtures/skillvalue_ab_2026-12-19/setup_fh.sh"
+  "scripts/fixtures/skillvalue_ab_2026-12-19/run.sh"
   # 2026-11-04 — unattended self-dev loop. Operator-machine only, by the operator's own scope
   #    (CLAUDE.local.md §FH 자체개발 자율화: «일반 사용자는 이슈/PR 제안»): shipping it would put an
   #    auto-merging loop into every consumer install. self_evolution_routine.md §3b names these files to
