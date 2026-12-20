@@ -28,7 +28,7 @@ jobs:
     permissions: {}
     steps:
       - name: a person approved this release
-        run: echo "approved: $GITHUB_REF_NAME"
+        run: echo "approved $GITHUB_REF_NAME"
 
   publish:
     needs: approve
