@@ -17,10 +17,12 @@ set -uo pipefail
 SCRIPT="$(cd "$(dirname "$0")" && pwd)/sync-to-be.sh"
 [ -f "$SCRIPT" ] || { echo "missing target: $SCRIPT" >&2; exit 10; }
 ROOT="$(mktemp -d)"; trap 'rm -rf "$ROOT"' EXIT
-PASS=0; FAIL=0
+PASS=0; FAIL=0; UNM=0
 ok(){ PASS=$((PASS+1)); printf '  ✅ %s\n' "$1"; }
 no(){ FAIL=$((FAIL+1)); printf '  ❌ %s\n' "$1"; }
 chk(){ if [ "$1" = "0" ]; then ok "$2"; else no "$2"; fi; }
+# 재지 못한 레인은 PASS 도 FAIL 도 아니다 — 이름을 대고 센다(안 잰 것 ≠ 0, CLAUDE.md §Instrument Calibration).
+unm(){ UNM=$((UNM+1)); printf '  ⚪ UNMEASURED: %s\n' "$1"; }
 
 # fresh sandbox — HUB must carry the real identity header (fh_hub_identity.sh reads it), and BE
 # must be a real (if remote-less) git repo: sync-to-be.sh has no --no-git escape hatch, and a
@@ -981,6 +983,64 @@ head -1 "$M4" | grep -q 'MIRROR COPY' && tail -n +2 "$M4" | grep -qx 'old'; chk 
 HOME="$ENV_DIR/home" HUB_DIR="$HUB" BE_DIR="$BEX" FH_MACHINE_ID=lanea FH_BE_TRACKS_FILE="$ENV_DIR/tracks.list" bash "$SCRIPT" --quiet >/dev/null 2>&1
 tail -n +2 "$M4" | grep -qx 'new'; chk $? "the next normal run delivered the new content (body now: $(tail -n +2 "$M4" | head -1))"
 
+echo "── L-SIG5 rsync 부재(tar 폴백): extract→stamp 창에서 죽은 런도 미러를 bare 로 남기지 않는다 (2026-12-21 실측: 120 중 40 개가 배너 없이 남았다 — #1274 는 rsync 가지에서만 닫혀 있었다) ──"
+# WHY: sync_dir() 에는 전송 수단이 **둘** 있다. #1274 는 bare 창(_BARE_DST/_BARE_SRC/_BARE_PHASE)을
+# rsync 가지에만 기록했고, 위 L-SIG* 레인은 모두 `rsync` 를 스텁해서 **그 가지만** 돈다. rsync 가 없는
+# 기계 — 이 저장소의 클라우드 컨테이너, 그리고 이 폴백이 쓰인 기본 Windows git-bash — 에서는 tar 가지가
+# 돌고, 거기선 EXIT 트랩이 되찍을 디렉터리를 몰랐다.
+# 🟥 rsync 가 있는 기계에서 이 가지로 가려고 «rsync 없는 PATH» 를 만들지 마라. 2026-12-21 에 그 심을
+#    짜다가, 심 디렉터리를 실제 바이너리들의 **심링크**로 채운 뒤 거기에 tar 스텁을 쓰는 바람에
+#    리다이렉션이 심링크를 따라가 **시스템 /usr/bin/tar 자체를 덮어썼다**(복구: 패키지 재설치).
+#    여기서는 환경이 이미 rsync 없을 때만 재고, 아니면 아래처럼 **이름을 대고 UNMEASURED 로 남긴다.**
+if command -v rsync >/dev/null 2>&1; then
+  unm "rsync 가 PATH 에 있어 tar 폴백 가지에 닿지 않는다 — 이 성질은 rsync 없는 기계에서만 재어진다 (CI 는 rsync 를 갖고 있다)"
+else
+  new_env lsig5
+  : > "$ENV_DIR/tracks.list"
+  for d in t1 t2 t3; do
+    mkdir -p "$HUB/tracks/$d"
+    for i in $(seq 1 40); do printf 'x\n' > "$HUB/tracks/$d/f$i.md"; done
+    echo "$d" >> "$ENV_DIR/tracks.list"
+  done
+  REALTAR5="$(command -v tar)"                   # 스텁을 PATH 에 얹기 전에 **진짜 tar** 를 붙잡는다
+  STUB5="$ENV_DIR/stubbin"; mkdir -p "$STUB5"    # 새로 만든 빈 디렉터리 — 심링크를 두지 않는다(위 🟥)
+  HOME="$ENV_DIR/home" HUB_DIR="$HUB" BE_DIR="$BEX" FH_MACHINE_ID=lanea FH_BE_TRACKS_FILE="$ENV_DIR/tracks.list" bash "$SCRIPT" --quiet >/dev/null 2>&1
+  STAMPED5="$ENV_DIR/stamped_before"
+  while IFS= read -r f; do head -1 "$f" | grep -q 'MIRROR COPY' && echo "$f"; done < <(find "$BEX/tracks" -name '*.md' | LC_ALL=C sort) > "$STAMPED5"
+  [ "$(grep -c . "$STAMPED5")" -ge 100 ]; chk $? "CONTROL: run 1 이 tar 폴백으로 실제 미러하고 배너를 찍었다 ($(grep -c . "$STAMPED5") 파일)"
+  # run 2: 같은 크기·새 mtime, 그리고 **첫 트랙 디렉터리로 푸는 extract 에서만** 자는 tar 스텁 —
+  # 그래야 시그널이 그 디렉터리가 bare 인 동안 떨어진다. extract 는 목적지에서 돌므로 PWD 로 가른다.
+  MARK5="$ENV_DIR/tar_window"
+  cat > "$STUB5/tar" <<STUBEOF
+#!/bin/sh
+for a in "\$@"; do
+  if [ "\$a" = "xf" ]; then
+    case "\$PWD" in */be/tracks/t1) : > "$MARK5"; sleep 3 ;; esac
+    exec "$REALTAR5" "\$@"
+  fi
+done
+exec "$REALTAR5" "\$@"
+STUBEOF
+  chmod +x "$STUB5/tar"
+  for d in t1 t2 t3; do for i in $(seq 1 40); do printf 'y\n' > "$HUB/tracks/$d/f$i.md"; done; done
+  # 🟥 스크립트를 **직접** 백그라운드로 띄운다. 함수로 감싸면 `$!` 는 서브셸이고, TERM 은 거기서 멈춰
+  #    sync-to-be.sh 는 고아가 된 채 계속 돈다 — 그러면 레인은 「배너가 아직 없다」를 defect 로 읽는다
+  #    (2026-12-21 에 이 레인을 짜면서 실제로 그렇게 오독했다: 패치된 쪽도 27 개 bare 로 나왔다).
+  HOME="$ENV_DIR/home" HUB_DIR="$HUB" BE_DIR="$BEX" FH_MACHINE_ID=lanea FH_BE_TRACKS_FILE="$ENV_DIR/tracks.list" PATH="$STUB5:$PATH" bash "$SCRIPT" --quiet >/dev/null 2>&1 &
+  spid=$!
+  bare5=0
+  for _ in $(seq 1 600); do
+    bare5=0; while IFS= read -r f; do head -1 "$f" 2>/dev/null | grep -q 'MIRROR COPY' || bare5=$((bare5+1)); done < "$STAMPED5"   # 2>/dev/null: extract 중엔 파일이 잠깐 아예 없다 — 그것도 bare 로 센다
+    [ "$bare5" -ge 1 ] && break; sleep 0.1
+  done
+  kill -TERM "$spid" 2>/dev/null; wait "$spid"; rc=$?
+  [ "$bare5" -ge 1 ]; chk $? "CONTROL: 시그널이 tar 창 안에 떨어졌다 ($bare5 개가 그 순간 배너 없음)"
+  [ "$rc" = "143" ]; chk $? "죽은 런은 143 으로 끝난다 (got $rc)"
+  left5=0; while IFS= read -r f; do head -1 "$f" | grep -q 'MIRROR COPY' || left5=$((left5+1)); done < "$STAMPED5"
+  [ "$left5" -eq 0 ]; chk $? "tar 폴백에서도 죽은 런 뒤 bare 가 하나도 없다 ($left5 left bare)"
+  [ ! -d "$BEX/.sync.lock.d" ]; chk $? "락은 tar 폴백에서도 풀렸다"
+fi
+
 echo "── L-RSF a failed rsync (exit 23, nothing copied) leaves the change visible: the next run delivers it (codex R3) ──"
 new_env lrsf
 : > "$ENV_DIR/tracks.list"; mkdir -p "$HUB/tracks/t1"; echo t1 >> "$ENV_DIR/tracks.list"
@@ -1043,5 +1103,6 @@ grep -q "became 'feature' during this run" "$ENV_DIR/out"; chk $? "the refusal s
 [ "$(git -C "$BEX" rev-list --count --all)" = "$before" ]; chk $? "no commit on any branch of the store"
 [ "$(git -C "$ORIG" rev-list --count --all)" = "$obefore" ]; chk $? "nothing pushed to the remote"
 
-echo "════ lanes: $PASS passed · $FAIL failed ════"
+if [ "$UNM" -gt 0 ]; then echo "════ lanes: $PASS passed · $FAIL failed · $UNM unmeasured (위 ⚪ 줄이 이름을 댄다) ════"
+else echo "════ lanes: $PASS passed · $FAIL failed ════"; fi
 [ "$FAIL" -eq 0 ]
