@@ -6093,3 +6093,8 @@
   agent: fh-commons:quench-challenger (sonnet)
   purpose: "independence — adversarial review of the selfdev builder open-PR overlap sentence: 6 findings (A2 B3 C1); 3 fixed in ee6706b, 2 named-residual, 1 rejected"
   dispatch: foreground, read-only, one script paragraph, no cross-family
+- date: 2026-12-22
+  session: 7ce75c66
+  agent: general-purpose (sonnet)
+  purpose: "independence — context-free soul restatement for the 200-row wording fix on auto/selfdev-2026-12-21-1 (both cells RESTATABLE)"
+  dispatch: background, no tools, no files; 12 headless Sonnet sims (old/new wording) and codex ran alongside
