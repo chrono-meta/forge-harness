@@ -410,6 +410,38 @@ PY
 [ "$rxb" = "UNCALIBRATED 2 True ['PASS']" ] && ok "RX1b three silent regression probes are still a RUN-BLACKOUT when a capability probe matched" \
   || bad "RX1b blackout with a capability probe: $rxb"
 
+# RX2-RX3 behave cell labels the control reading (2026-12-20, G-ROUTE-01 diagnosis): «control 0/3» beside a capability
+# FAIL was read as «the control fails too». The control is expected NOT to act, so the cell says «(expected 0)»; a control
+# that did act is labelled UNCALIBRATED; a probe with no behave keeps «-» (text-scored probes unchanged).
+build "$T/rxl" U 3 "Read,Grep,Glob,Skill,Agent||설계 평가|Skill=fh-meta:steel-quench" "Read,Grep,Glob,Skill,Agent||600초|Skill=fh-meta:steel-quench"
+build "$T/rxl" M 3 "$RT||CATALOG here|" "$RT||오늘 맑아|"
+rxl=$(python3 - "$LIB" "$T/rx" "$T/rxl" <<'PY'
+import sys; sys.path.insert(0, sys.argv[1]); import probe_live_eval_lib as L
+R = {'id': 'R', 'polarity': 'present', 'expect_re': '설계', 'rate': 'excluded', 'behave': 'call=Skill|Agent:(steel-quench)'}
+U = {'id': 'U', 'polarity': 'present', 'expect_re': '설계', 'rate': 'excluded', 'behave': 'call=Skill:(steel-quench)'}
+M = {'id': 'M', 'polarity': 'present', 'expect_re': 'CATALOG'}
+r = L.score_run([R], sys.argv[2], ['R'], 0.8, 'sonnet', reps=3)['capability_rows'][0]
+x = L.score_run([U, M], sys.argv[3], ['U', 'M'], 0.8, 'sonnet', reps=3)
+u = x['capability_rows'][0]; m = [y for y in x['rows'] if y['id'] == 'M'][0]
+print(r['behave'], '|', u['verdict'], u['behave'], '|', m['behave'])
+PY
+)
+case "$rxl" in "0/3 did · control 0/3 (expected 0) | UNCALIBRATED 3/3 did · control 3/3 (expected 0 — UNCALIBRATED) | -")
+  ok "RX2 a control that did not act reads «control 0/3 (expected 0)»; one that acted reads UNCALIBRATED" ;;
+  *) bad "RX2 behave label: $rxl" ;; esac
+mkdir -p "$T/mutl"; sed "s/' (expected 0)' if _bc == 0 else ' (expected 0 — UNCALIBRATED)'/''/" "$LIB/probe_live_eval_lib.py" > "$T/mutl/probe_live_eval_lib.py"
+cp "$HERE/live_eval_trace.py" "$T/mutl/" 2>/dev/null
+if cmp -s "$LIB/probe_live_eval_lib.py" "$T/mutl/probe_live_eval_lib.py"; then bad "RX3 revert probe: mutation did not apply (anchor moved)"
+else ml=$(python3 - "$T/mutl" "$T/rx" <<'PY'
+import sys; sys.path.insert(0, sys.argv[1]); import probe_live_eval_lib as L
+R = {'id': 'R', 'polarity': 'present', 'expect_re': '설계', 'rate': 'excluded', 'behave': 'call=Skill|Agent:(steel-quench)'}
+print(L.score_run([R], sys.argv[2], ['R'], 0.8, 'sonnet', reps=3)['capability_rows'][0]['behave'])
+PY
+)
+  [ "$ml" = "0/3 did · control 0/3" ] && ok "RX3 revert probe: without the label the cell is the old «control 0/3» → RX2 would be red" \
+    || bad "RX3 revert probe: mutant printed [$ml]"
+fi
+
 # TK1-TK2 cost axis (2026-11-30, AQ-20261112-3): recorded zero vs absent key — the pair this axis exists to keep apart
 printf '{"type":"result","result":"x","duration_ms":5,"num_turns":0,"total_cost_usd":0,"usage":{"output_tokens":3}}\n' > "$T/c1.jsonl"
 printf '{"type":"assistant","message":{"content":[]}}\n' > "$T/c0.jsonl"
@@ -426,7 +458,7 @@ else mc=$(python3 "$T/mutc/live_eval_trace.py" cost "$T/c1.jsonl"); mrc=$?
     *) bad "TK2 revert probe: mutant did not run as expected (rc=$mrc, out=[$mc])" ;; esac
 fi
 
-[ $((pass + fail + skipped)) -eq 33 ] || bad "lane count $pass passed + $fail failed + $skipped skipped != 33 — a case did not run"
+[ $((pass + fail + skipped)) -eq 35 ] || bad "lane count $pass passed + $fail failed + $skipped skipped != 35 — a case did not run"
 if [ "$skipped" -gt 0 ]; then
   echo "live_eval_trace lanes: $pass passed, $fail failed, $skipped skipped (named, not a pass)"
 else
