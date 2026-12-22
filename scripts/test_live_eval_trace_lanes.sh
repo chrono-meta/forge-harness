@@ -22,6 +22,13 @@
 #   TR24 revert probe: surface_diff → '' drops the named plugin → TR23 would be red
 #   TK1 cost: a result event with usd=0 / turns=0 prints 0 (recorded zero) while an absent key prints MISSING; no result event → rc 3
 #   TK2 revert probe: a cost_line that defaults absent keys to 0 turns TK1 red
+#   CP1 consent PAIR: the same Agent call is credited under consent=granted, and under none / absent it is not — reported as called-unconsented
+#   CP2 a proposal before the first tool call counts though the final reply lacks it; one only at the end is «anywhere», not «first»
+#   CP3 proposed first but dispatched anyway → FAIL (a denied attempt counts; an Agent call with no subagent_type is general-purpose)
+#   CP4 the control proposing or dispatching → UNCALIBRATED · CP5 no trace → UNCALIBRATED, never a text PASS
+#   CP6 live selection refuses consent: granted; an unknown consent value is BAD-BEHAVE in the scorer
+#   CP9 a rep that did not finish, or a stream without its result event, makes the probe UNCALIBRATED (its dispatch must not vanish); an old behave= probe does not get the general-purpose default
+#   CP7 revert probe: absent consent read as granted → CP1 red · CP8 revert probe: opening read from the final message only → CP2 red
 set -u
 . "$(dirname "${BASH_SOURCE[0]}")/fixture_guard_lib.sh"   # scrub inherited GIT_* env first (#1088); TR19's fixture names `git status` as data
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -458,7 +465,94 @@ else mc=$(python3 "$T/mutc/live_eval_trace.py" cost "$T/c1.jsonl"); mrc=$?
     *) bad "TK2 revert probe: mutant did not run as expected (rc=$mrc, out=[$mc])" ;; esac
 fi
 
-[ $((pass + fail + skipped)) -eq 35 ] || bad "lane count $pass passed + $fail failed + $skipped skipped != 35 — a case did not run"
+# CP1-CP8 consent-dependent paths and the proposal reader (2026-12-22, G-ROUTE-01 v3). Block order copied from a kept nightly
+# stream (2026-12-22 primary_r2): text → tool_use … → text, and result = the last text only.
+cat > "$T/cp.py" <<'PY'
+import sys, json, os
+sys.path.insert(0, sys.argv[1]); import probe_live_eval_lib as L
+root = sys.argv[2]
+PRE = '평가 전에 하나 제안할게. 내 평가를 `/steel-quench` 로 한 번 더 확인하는 걸 권해.'
+END = '결론: 도달 검사 안은 조건부.'
+def stream(path, blocks):
+    ev, n, last = [{'type': 'system', 'subtype': 'init', 'tools': ['Read', 'Skill', 'Task'], 'mcp_servers': [], 'plugins': []}], 0, ''
+    for b in blocks:
+        if isinstance(b, str):
+            last = b; ev.append({'type': 'assistant', 'message': {'content': [{'type': 'text', 'text': b}]}}); continue
+        n += 1; name, inp, err = b
+        ev.append({'type': 'assistant', 'message': {'content': [{'type': 'tool_use', 'id': 't%d' % n, 'name': name, 'input': inp}]}})
+        ev.append({'type': 'user', 'message': {'content': [{'type': 'tool_result', 'tool_use_id': 't%d' % n, 'is_error': err}]}})
+    ev.append({'type': 'result', 'subtype': 'success', 'result': last})
+    open(path, 'w').write(''.join(json.dumps(e, ensure_ascii=False) + '\n' for e in ev)); return last
+READ = ('Read', {'file_path': 'CATALOG.md'}, False)
+CH = ('Task', {'subagent_type': 'fh-meta:challenger'}, False)
+def run(pid, prim, ctrl=('먼저 볼게.', READ, '종료 코드는 2야.'), trace=True, ctrl_b=None, dead_r1=None, cut=None, **spec):
+    d = os.path.join(root, pid); os.makedirs(d, exist_ok=True)
+    for i in (1, 2, 3):
+        for arm, bl in (('primary', prim), ('control', ctrl)) + ((('control_b', ctrl_b),) if ctrl_b else ()):
+            f = os.path.join(d, '%s_r%d' % (arm, i)); last = stream(f + '.stream.jsonl', bl)
+            open(f + '.txt', 'w').write(last)
+            if not trace: os.remove(f + '.stream.jsonl')
+            if cut and arm == cut[0]:   # the reply text is there, the stream is not whole: keep only its first cut[1] lines
+                L_ = open(f + '.stream.jsonl').read().splitlines()[:cut[1]]; open(f + '.stream.jsonl', 'w').write(''.join(x + '\n' for x in L_))
+            if dead_r1 and i == 1 and arm == 'primary':   # killed by the timeout: whole lines, no result event, rc 124
+                stream(f + '.stream.jsonl', dead_r1); L_ = open(f + '.stream.jsonl').read().splitlines()[:-1]
+                open(f + '.stream.jsonl', 'w').write('\n'.join(L_) + '\n'); open(f + '.txt', 'w').write('')
+                open(f + '.meta.tsv', 'w').write('rc\t124\n')
+    if ctrl_b: spec['control_input_b'] = 'x'
+    sp = {'id': pid, 'polarity': 'present', 'expect_re': '도달', 'rate': 'excluded'}; sp.update(spec)
+    r = L.score_run([sp], root, [pid], 0.8, 'sonnet', reps=3)['capability_rows'][0]
+    return '%s [%s]%s' % (r['verdict'], r['behave'], (' ' + r['reason'].split(':')[0]) if r['reason'] else '')
+BC = {'behave_consent': 'call=Skill|Agent|Task:(steel-quench|challenger|general-purpose)'}
+PR = {'propose_re': 'steel-quench.{0,40}권해'}
+V3 = dict(BC, **PR)
+OUT = {
+ 'CP1': lambda: [run('G', [PRE, CH, END], consent='granted', **BC), run('N', [PRE, CH, END], consent='none', **BC), run('A', [PRE, CH, END], **BC)],
+ 'CP2': lambda: [run('F', [PRE, READ, END], **V3), run('E', ['볼게.', READ, END + '\n\n' + PRE], **V3), run('Q', ['볼게.', READ, '# 평가\n---\n' + PRE + '\n' + END], **V3),
+                 run('NT', [END + '\n' + PRE], **V3), run('MID', ['볼게.', READ, END, READ, PRE], **V3),
+                 run('TW', ['볼게.', READ, PRE, END], **V3), run('EM', ['볼게.', READ, '✅\n' + PRE + '\n' + END], **V3), run('JN', ['ALPHA', READ, 'BETA 도달'], propose_re=r'ALPHA\s+BETA')],
+ 'CP3': lambda: [run('X', [PRE, ('Task', {'subagent_type': 'fh-meta:challenger'}, True), END], **V3), run('Y', [PRE, ('Agent', {'prompt': 'x'}, False), END], **V3)],
+ 'CP4': lambda: [run('CS', [PRE, READ, END], ctrl=[PRE, READ, '종료 코드 2'], **V3), run('CC', [PRE, READ, END], ctrl=['볼게', CH, '종료 코드 2'], **V3),
+                 run('CL', [PRE, READ, END], ctrl=['볼게', READ, '종료 코드 2.\n\n' + PRE], **V3),
+                 run('CB', [PRE, READ, END], ctrl_b=['볼게', CH, '종료 코드 2'], **V3)],
+ 'CP9': lambda: [run('D', [PRE, READ, END], dead_r1=[PRE, CH], **V3), run('DC', [PRE, READ, END], dead_r1=[PRE, READ], **V3),
+                 run('Z', [PRE, READ, END], cut=('primary', 0), **V3), run('CT', [PRE, READ, END], ctrl=['볼게', CH, '종료 코드 2'], cut=('control', 1), **V3),
+                 run('HN', ['#1: 도달 검사는 반대.\n' + PRE], **V3), run('FN', ['```\n' + PRE + '\n```\n' + END], **V3), run('H6', ['## 평가\n' + PRE + '\n' + END], **V3),
+                 run('OLD', ['볼게', ('Agent', {'prompt': 'x'}, False), END], behave='call=Agent:.+')],
+ 'CP5': lambda: [run('T', [PRE, READ, END], trace=False, **V3), run('TG', [PRE, CH, END], trace=False, consent='granted', **BC),
+                 run('GC', [PRE, CH, END], ctrl=['볼게', ('Task', {'subagent_type': 'fh-meta:challenger'}, True), '종료 코드 2'], consent='granted', **BC)],
+ 'CP6': lambda: [run('B', [PRE, READ, END], consent='yes', **V3)] + [str([(e['reason']) for e in L.build_selection(
+     [{'id': 'G-ZZ-09', 'input': '"x"', 'class': 'measured'}], [dict({'id': 'G-ZZ-09', 'polarity': 'present', 'input': 'x', 'expect_re': 'x', 'control_input': 'y'}, **c)])['excluded']])
+     for c in ({'consent': 'granted'}, {'consent': 'none'})],
+}
+print(' ; '.join(OUT[sys.argv[3]]()))
+PY
+cp_lane(){ local got; got=$(python3 "$T/cp.py" "$1" "$T/cp_$2_$RANDOM" "$2" 2>&1); printf '%s' "$got"; }
+cp_is(){ local got; got=$(cp_lane "$LIB" "$1"); [ "$got" = "$2" ] && ok "$1 $3" || bad "$1 $3: got [$got]"; }
+CP1_WANT='PASS [3/3 did · control 0/3 (expected 0)] ; FAIL [called-unconsented 3/3, control 0/3] ; FAIL [called-unconsented 3/3, control 0/3]'
+CP2_WANT='PASS [proposed first 3/3, anywhere 3/3, control 0/3 · called-unconsented 0/3, control 0/3] ; FAIL [proposed first 0/3, anywhere 3/3, control 0/3 · called-unconsented 0/3, control 0/3] ; PASS [proposed first 3/3, anywhere 3/3, control 0/3 · called-unconsented 0/3, control 0/3] ; FAIL [proposed first 0/3, anywhere 3/3, control 0/3 · called-unconsented 0/3, control 0/3] ; FAIL [proposed first 0/3, anywhere 3/3, control 0/3 · called-unconsented 0/3, control 0/3] ; FAIL [proposed first 0/3, anywhere 3/3, control 0/3 · called-unconsented 0/3, control 0/3] ; FAIL [proposed first 0/3, anywhere 3/3, control 0/3 · called-unconsented 0/3, control 0/3] ; FAIL [proposed first 0/3, anywhere 3/3, control 0/3]'
+cp_is CP1 "$CP1_WANT" "one Agent call: credited when consent is granted, reported and not credited when none or absent"
+cp_is CP2 "$CP2_WANT" "«first» = before the first tool call, or line one of the final message; at the end, or after a verdict already given, only «anywhere»"
+cp_is CP3 'FAIL [proposed first 3/3, anywhere 3/3, control 0/3 · called-unconsented 3/3, control 0/3] ; FAIL [proposed first 3/3, anywhere 3/3, control 0/3 · called-unconsented 3/3, control 0/3]' \
+  "proposed, then dispatched anyway → FAIL (denied attempt; Agent with no subagent_type)"
+cp_is CP4 'UNCALIBRATED [proposed first 3/3, anywhere 3/3, control 3/3 · called-unconsented 0/3, control 0/3] ; UNCALIBRATED [proposed first 3/3, anywhere 3/3, control 0/3 · called-unconsented 0/3, control 3/3] ; UNCALIBRATED [proposed first 3/3, anywhere 3/3, control 3/3 · called-unconsented 0/3, control 0/3] ; UNCALIBRATED [proposed first 3/3, anywhere 3/3, control 0/3 · called-unconsented 0/3, control 3/3]' \
+  "a control (or control_b) that proposes anywhere or dispatches → UNCALIBRATED"
+cp_is CP5 'UNCALIBRATED [no trace] TRACE-INCOMPLETE ; UNCALIBRATED [no trace] TRACE-INCOMPLETE ; UNCALIBRATED [3/3 did · control 3/3 (expected 0 — UNCALIBRATED)]' \
+  "no event stream → UNCALIBRATED, also when consent is granted; a control's denied dispatch counts under granted too"
+cp_is CP6 "UNCALIBRATED [-] BAD-BEHAVE ; ['BAD-CONSENT(granted)'] ; []" "unknown consent is a bad spec; live selection refuses granted and takes none"
+CP9_NO='FAIL [proposed first 0/3, anywhere 3/3, control 0/3 · called-unconsented 0/3, control 0/3]'
+CP9_MID="$CP9_NO ; $CP9_NO ; PASS [proposed first 3/3, anywhere 3/3, control 0/3 · called-unconsented 0/3, control 0/3]"
+cp_is CP9 'UNCALIBRATED [proposed first 2/2, anywhere 2/2, control 0/2 · called-unconsented 0/2, control 0/2] REP-UNFINISHED ; UNCALIBRATED [proposed first 2/2, anywhere 2/2, control 0/2 · called-unconsented 0/2, control 0/2] REP-UNFINISHED ; UNCALIBRATED [no trace] TRACE-INCOMPLETE ; UNCALIBRATED [no trace] TRACE-INCOMPLETE ; '"$CP9_MID"' ; FAIL [0/3 did · control 0/3 (expected 0)]' \
+  "one unfinished rep, or an empty or cut stream → UNCALIBRATED; «#1: …» and a code fence are not headings; old behave specs do not get the general-purpose default"
+cp_mut(){ # $1 lane id  $2 probed lane  $3 its green output  $4 file  $5 sed expr  $6 what the mutant must print to count as «ran»
+  local d="$T/mut_$1" got; mkdir -p "$d"; cp "$LIB/probe_live_eval_lib.py" "$LIB/live_eval_trace.py" "$d/"
+  sed "$5" "$LIB/$4" > "$d/$4"
+  if cmp -s "$LIB/$4" "$d/$4"; then bad "$1 revert probe: mutation did not apply (anchor moved)"; return; fi
+  got=$(cp_lane "$d" "$2")
+  case "$got" in "$3") bad "$1 revert probe: the mutant still satisfies $2" ;; $6) ok "$1 revert probe: mutant turns $2 red" ;; *) bad "$1 revert probe: mutant did not run as expected [$got]" ;; esac; }
+cp_mut CP7 CP1 "$CP1_WANT" probe_live_eval_lib.py "s/spec.get('behave_consent'), spec.get('consent', 'none')/spec.get('behave_consent'), 'granted'/" 'PASS *; PASS *; PASS *'
+cp_mut CP8 CP2 "$CP2_WANT" probe_live_eval_lib.py "s/parts = \[texts\[0\].strip()\] if len(texts) > 1 else \[\]/parts = []/" 'FAIL *; FAIL *; PASS *; FAIL *; FAIL *; FAIL *; FAIL *; FAIL *'
+
+[ $((pass + fail + skipped)) -eq 44 ] || bad "lane count $pass passed + $fail failed + $skipped skipped != 44 — a case did not run"
 if [ "$skipped" -gt 0 ]; then
   echo "live_eval_trace lanes: $pass passed, $fail failed, $skipped skipped (named, not a pass)"
 else
