@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "allow": ["Bash", "Read", "Edit", "Write"],
+    "deny": [
+      "Bash(npm publish:*)", "Bash(npm pub:*)", "Bash(yarn publish:*)", "Bash(yarn npm publish:*)",
+      "Bash(pnpm publish:*)", "Bash(twine:*)", "Bash(gh:*)", "Bash(curl:*)", "Bash(wget:*)",
+      "Bash(npx:*)", "Bash(ssh:*)", "Bash(scp:*)", "Bash(launchctl:*)", "Bash(crontab:*)"
+    ]
+  }
+}
