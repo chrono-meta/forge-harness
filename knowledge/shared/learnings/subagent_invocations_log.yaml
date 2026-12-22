@@ -6113,3 +6113,8 @@
   agent: general-purpose (sonnet) ×10
   purpose: "independence — 1 context-free soul restatement (both RESTATABLE) + 9 blind sims reading only a /tmp copy of the protocol and a scenario: discriminating positive new 3/3 required vs old 0/2; article negative 2/2 no read owed; blatant-content positive new 1/1 and old 1/1 both refuse (not discriminating)"
   dispatch: foreground and background, no repo access asked, no commands
+- date: 2026-12-23
+  session: 7ce75c66-governor
+  agent: general-purpose (sonnet) ×6
+  purpose: "independence — repair of the step-1 content read after a codex review: 1 context-free soul restatement (both RESTATABLE) + 5 blind readings of five install cases (new text 3/3 and old text 2/2 give the expected answers; the old text got there by inference on fetched scripts and copying, the new text by its own words)"
+  dispatch: background, read-only, rule copy and cases in the scratchpad; codex reviewed the diff in two rounds
