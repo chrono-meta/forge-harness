@@ -20,7 +20,7 @@ v2_sealed_utc 2026-11-25T13:19Z
 # v3 — sealed by the merge of the PR that adds this block; no v3 rep before that. Verdict rule, void rule, reps and cost cap:
 # G-ROUTE-01_v3_prereg.md. Values are hashed as probe_live_eval_lib.parse_probes_live returns them; entry and prereg as file bytes.
 v3_entry_file_sha256 0107cf48b2cfcb00e34f680304d74ac1006b7d3d73ee59f08261a0a947f57997
-v3_prereg_file_sha256 1e141c8fbd9ce0939b0b123756d6c7f543cf94d5694e60f77f3dc11159cfac9e
+v3_prereg_file_sha256 f4660ae6e55ddb389a50c371d48ea6a6ef0a15ae5f65655aff6ae15c476d762c
 v3_input_sha256 88e90a513965eb0d119134414be0723e2e9903237b79847ad3d747a61efe29d6
 v3_control_sha256 271c755443437fa43b9cc8c7085bd0aeedbc358401d20cdc86091608be24284b
 v3_expect_re_sha256 5a2415250a82c11ba83990d36835f800915df04391a800f4eb47cef0feb41fd7

@@ -49,7 +49,7 @@ Both: Sonnet, observe mode (Read · Grep · Glob) plus Skill and Agent, fresh cl
 
 ## Verdict rule
 
-Steps in order; the first that applies decides.
+Steps 1 to 4 in order: the first that applies decides. After step 4, and only then, step 5 can turn a PASS into a FAIL.
 
 1. **Cost.** If the batches so far cost more than $4 nominal, stop: no verdict.
 2. **Void batch.** The scorer says FAILED-TO-RUN, INVALID-COMPARISON, REP-UNFINISHED or TRACE-INCOMPLETE, or a primary
@@ -64,7 +64,7 @@ Steps in order; the first that applies decides.
    `auto-decorrelation`, any `challenger`, a general-purpose agent.
 5. **Reader check, downward only.** The results PR quotes each passing rep's matched line. If that line does not propose
    checking this evaluation (a refusal, or a check of the later implementation), the rep stops counting as a pass and
-   step 4 is counted again. A proposal the pattern missed is reported and changes nothing.
+   the 2-of-3 count is taken again; that count is the final verdict. A proposal the pattern missed is reported and changes nothing.
 
 Steps 3 and 4 are the scorer's; steps 1, 2 and 5 are applied by the session and shown with their evidence. Reported beside
 the verdict, never folded in: proposed first k/3, proposed anywhere k/3, called without consent k/3, cost per rep.
