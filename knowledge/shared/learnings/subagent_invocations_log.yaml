@@ -6098,3 +6098,8 @@
   agent: general-purpose (sonnet)
   purpose: "independence — context-free soul restatement for the 200-row wording fix on auto/selfdev-2026-12-21-1 (both cells RESTATABLE)"
   dispatch: background, no tools, no files; 12 headless Sonnet sims (old/new wording) and codex ran alongside
+- date: 2026-12-22
+  session: judgment-ab-1285
+  agent: general-purpose (sonnet) ×3, (haiku) ×1
+  purpose: "independence — before the judgment A/B kit is sealed: PREREG claims checked against the code (~85 checked, 6 wrong, fixed) · realistic answers run through score.py (71 cases, 7 mismatches, fixed) · two context-free readings of the soul line (haiku: success cell GUESS → rewritten; sonnet: both RESTATABLE)"
+  dispatch: background, read-only on the repo; codex ran alongside as the other family (R1 15 findings, R2 6)

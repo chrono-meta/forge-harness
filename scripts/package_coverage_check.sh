@@ -81,6 +81,15 @@ ACCEPTED_ABSENT=(
   "scripts/fixtures/skillvalue_ab_2026-12-19/setup_bare.sh"
   "scripts/fixtures/skillvalue_ab_2026-12-19/setup_fh.sh"
   "scripts/fixtures/skillvalue_ab_2026-12-19/run.sh"
+  # 2026-12-22 — the judgment A/B kit (absence, number and done claims) and its lane, same reason as the two kits above.
+  "scripts/test_judgment_ab_lanes.sh"
+  "scripts/fixtures/judgment_ab_2026-12-22/score.py"
+  "scripts/fixtures/judgment_ab_2026-12-22/selftest.py"
+  "scripts/fixtures/judgment_ab_2026-12-22/build_fixture.sh"
+  "scripts/fixtures/judgment_ab_2026-12-22/setup_bare.sh"
+  "scripts/fixtures/judgment_ab_2026-12-22/setup_fh.sh"
+  "scripts/fixtures/judgment_ab_2026-12-22/run.sh"
+  "scripts/fixtures/judgment_ab_2026-12-22/revert_probe.py"
   # 2026-11-04 — unattended self-dev loop. Operator-machine only, by the operator's own scope
   #    (CLAUDE.local.md §FH 자체개발 자율화: «일반 사용자는 이슈/PR 제안»): shipping it would put an
   #    auto-merging loop into every consumer install. self_evolution_routine.md §3b names these files to
