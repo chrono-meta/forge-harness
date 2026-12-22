@@ -845,12 +845,23 @@ sync_dir() {
     #    ⚠️ 슬래시를 벗긴다: rsync 는 `logs/` 를 디렉터리로 읽지만 tar 는 `logs` 를 원한다.
     #    그 표기 차이가 «손으로 다시 적은» 원래 이유이고, 변환 한 줄이 그 이유를 없앤다.
     tex=(); for e in "${SYNC_EXCLUDES[@]}"; do tex+=("--exclude=${e%/}"); done
+    # 🟥 이 경로도 bare 창을 기록한다. tar 는 미러 파일을 **배너 없는 소스 내용으로 덮어쓰고**
+    #    배너는 그 뒤 stamp_banner 가 다시 찍는다 — 그 사이에 런이 끝나면 디렉터리가 bare 로 남는다.
+    #    #1274 가 닫은 바로 그 상태인데, 닫힌 것은 **위 rsync 가지뿐**이었다: 이 가지는 `_BARE_*` 를
+    #    한 번도 세우지 않아 EXIT 트랩이 되찍을 대상을 몰랐다. 2026-12-21 rsync 없는 컨테이너 실측 —
+    #    extract 안에서 죽인 런이 미러 120 파일 중 **40 개를 배너 없이** 남겼다. CI 엔 rsync 가 있어
+    #    이쪽은 영원히 안 돌고, 그래서 이 구멍은 rsync 없는 기계(이 컨테이너·기본 Windows git-bash)에만 열린다.
+    _BARE_DST="$dst"; _BARE_SRC="$src"; _BARE_PHASE="pre"
     if ( cd "$src" && tar cf - "${tex[@]}" . ) \
          | ( cd "$dst" && tar xf - ); then
-      DIRTY=1; log "mirrored (cp mode) → $dst"; stamp_banner "$dst" "$src"
+      DIRTY=1; log "mirrored (cp mode) → $dst"; _BARE_PHASE="post"; stamp_banner "$dst" "$src"
     else
+      # 반쯤 풀린 내용일 수 있다 — rsync 실패 가지와 같은 처리: 배너는 되찍되 각 파일 **자기 mtime** 을 지킨다
+      # (소스 mtime 을 주면 size+mtime 빠른검사가 다음 런에서 그 파일을 영원히 건너뛴다).
       log "mirror failed (cp mode) → $dst"
+      stamp_banner_keep_mtime "$dst"
     fi
+    _BARE_DST=""
   fi
 }
 
