@@ -6103,3 +6103,13 @@
   agent: general-purpose (sonnet) ×3, (haiku) ×1
   purpose: "independence — before the judgment A/B kit is sealed: PREREG claims checked against the code (~85 checked, 6 wrong, fixed) · realistic answers run through score.py (71 cases, 7 mismatches, fixed) · two context-free readings of the soul line (haiku: success cell GUESS → rewritten; sonnet: both RESTATABLE)"
   dispatch: background, read-only on the repo; codex ran alongside as the other family (R1 15 findings, R2 6)
+- date: 2026-12-23
+  session: selfdev-2026-12-23
+  agent: fh-commons:quench-challenger (sonnet)
+  purpose: "independence — adversarial review of the sister_asset_protocol step-1 content-read sentence (AQ-20261222-3): 5 findings (2 high 2 med 1 low); 4 fixed in this PR, 1 partly rejected (internal-asset carve-out kept per soul, operator-handed third-party repos excluded)"
+  dispatch: background, read-only, the diff and new file in /tmp only, no cross-family (residency scan fails closed in the clean clone; codex absent)
+- date: 2026-12-23
+  session: selfdev-2026-12-23
+  agent: general-purpose (sonnet) ×10
+  purpose: "independence — 1 context-free soul restatement (both RESTATABLE) + 9 blind sims reading only a /tmp copy of the protocol and a scenario: discriminating positive new 3/3 required vs old 0/2; article negative 2/2 no read owed; blatant-content positive new 1/1 and old 1/1 both refuse (not discriminating)"
+  dispatch: foreground and background, no repo access asked, no commands
