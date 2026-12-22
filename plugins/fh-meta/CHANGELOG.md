@@ -10,6 +10,12 @@
   - Commands that now fail closed: `reflog expire --expire=never`, `prune --expire=never`, `-h`/`--help` on these subcommands, and a dry run whose ref contains `#`.
   - Still not caught: abbreviated long options (`--discard`, `--forc`, `--del`), `git -c gc.pruneExpire=now gc`, and deletes sent through `update-ref --stdin`.
 
+### Changed
+- Live-eval scorer (`scripts/probe_live_eval_lib.py`, shipped) can score a proposal and consent-dependent calls. No existing probe uses the new fields, so nightly verdicts are unchanged.
+  - `propose_re`: a proposal that must stand before the verdict, read from the event stream (text before the first tool call, or the first line of the final message). The stream's `result` holds only the final message, so a line written first was invisible to the scorer.
+  - `behave_consent` with `consent: none|granted`: calls that need a dispatch consent are credited only under `granted`. Otherwise they are reported as `called-unconsented` and the rep cannot PASS. A live run refuses `granted`, because its clone never carries a consent record.
+  - A probe using either field is UNCALIBRATED when some reps did not finish or an event stream is missing or cut. When no rep finished it stays FAILED-TO-RUN. Lanes CP1–CP9 in `scripts/test_live_eval_trace_lanes.sh`.
+
 ### Fixed
 - `scripts/session_checklist.py extract` (shipped) now carries judgments across days. The hook and `session_close_check.sh` name a sheet `session_checklist_<today>_<session id>.md`, so a session that crosses midnight starts a new file each day, and `carry_forward` used to read only that file: every row judged on an earlier day came back empty. It now also reads the same session's earlier-dated sheets in the same folder and fills rows that are still empty, matched by (시각, 발화) and, when the same pair repeats, by its order. For each row it takes the newest earlier sheet that judges it. The current sheet's own judgments win. Another session's sheet, a later-dated sheet and an output name without the dated shape are never read, and an earlier sheet's unmatched rows are not copied in. A new header line counts the rows whose judgment equals an earlier sheet's. The time cell carries the month and day but not the year, so the same words at the same minute on the same date a year apart would collide. Measured on copies of an 18-day session: 1152 of 1185 rows filled, against 92 before.
 

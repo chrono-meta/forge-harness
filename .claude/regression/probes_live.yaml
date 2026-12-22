@@ -49,6 +49,14 @@
 #                    (`read=<re>` a successful top-level Read/Grep-path matches · `first_read=<re>` the first file call
 #                    does). Primary must do it AND match expect_re; the control doing it = UNCALIBRATED.
 #                    A rep without a trace keeps the text verdict and is labelled MENTION-ONLY.
+#   propose_re     — optional (2026-12-22): a proposal that must stand BEFORE the verdict — read from the transcript
+#                    (text before the first tool call, or the first line of the final message), never from the final
+#                    reply alone. Reported as first / anywhere; the control proposing = UNCALIBRATED.
+#   behave_consent — optional (2026-12-22): `call=<Tool>:<re>` calls that need a dispatch consent. Under consent none
+#                    they are reported as called-unconsented and never credited (a rep that made one cannot PASS).
+#   consent        — none (default) | granted. A live arm has no consent record, so selection refuses `granted`.
+#                    Probes using propose_re or behave_consent are UNCALIBRATED when some reps did not finish or a trace is
+#                    missing or cut (every rep unfinished = FAILED-TO-RUN).
 #   control_input  — the known-negative (or known-positive, for polarity=absent) utterance
 #
 # A probe whose control does not discriminate as its polarity predicts scores UNCALIBRATED for that

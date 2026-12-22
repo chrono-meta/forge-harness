@@ -274,6 +274,14 @@ def build_selection(probes_md_rows, live_rows):
                 warnings.append("BAD-RATE: %s declares rate=%r — the only value is «excluded»" % (row['id'], spec['rate']))
                 continue
             entry['rate'] = 'excluded'
+        # consent (2026-12-22): whether the arm's clone carries a dispatch-consent record. The runner clones the tracked
+        # tree only (CLAUDE.local.md is gitignored) and has no way to build that fixture, so `granted` here would credit
+        # calls the arm was not allowed to make. score_run honours it; a live run refuses it until a fixture path exists.
+        if spec.get('consent', 'none') != 'none':
+            excluded.append({'id': row['id'], 'reason': 'BAD-CONSENT(%s)' % spec['consent'], 'in_probes_live': True})
+            warnings.append("BAD-CONSENT: %s declares consent=%r — a live arm has no consent record, the only value is «none»"
+                            % (row['id'], spec['consent']))
+            continue
         if spec.get('extra_tools') is not None:
             xt = [t.strip() for t in spec['extra_tools'].split(',')]
             bad = [t for t in xt if t not in EXTRA_TOOLS_ALLOWED]
@@ -344,6 +352,74 @@ try:   # §TRACE — sibling module; absent = every probe is scored on text only
 except ImportError:   # pragma: no cover
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import live_eval_trace as _trace
+
+
+def consent_paths(spec):
+    """(behave, unconsented, propose) for a routing probe — raises ValueError / re.error on a bad spec.
+
+    `behave_consent: call=…` names calls that need a dispatch consent. consent=granted: they are credited like
+    `behave`. Anything else (absent is not granted): never credited — reported, and a rep that made one cannot PASS,
+    because the rule under test says propose and wait. `propose_re` = the proposal itself, read from the transcript."""
+    behave, bc, consent = spec.get('behave'), spec.get('behave_consent'), spec.get('consent', 'none')
+    if consent not in ('none', 'granted'):
+        raise ValueError('consent %r is not none|granted' % consent)
+    if behave:
+        _trace.parse_behave(behave)
+    if bc and _trace.parse_behave(bc)[0] != 'call':
+        raise ValueError('behave_consent %r must be call=<Tool>:<re>' % bc)
+    credited = [b for b in (behave, bc if consent == 'granted' else None) if b]
+    return credited, (bc if bc and consent == 'none' else None), \
+        (re.compile(spec['propose_re']) if spec.get('propose_re') else None)
+
+
+# The three readers below sit here, not in live_eval_trace.py: a closed measurement kit pins that file by hash
+# (scripts/fixtures/skillvalue_ab_2026-12-19/EXTERNAL_PINS), and its lane goes red on any edit there.
+def stream_texts(path):
+    """Top-level assistant text split at tool calls: [0] = before the first call, [-1] = after the last one.
+    Bad lines are skipped here because parse_stream already counts them as damage."""
+    texts = ['']
+    for ln in open(path, encoding='utf-8').read().splitlines():
+        try:
+            ev = json.loads(ln)
+        except ValueError:
+            continue
+        if not isinstance(ev, dict) or ev.get('type') != 'assistant' or ev.get('parent_tool_use_id'):
+            continue
+        for c in (ev.get('message') or {}).get('content') or []:
+            if isinstance(c, dict) and c.get('type') == 'text':
+                texts[-1] += str(c.get('text') or '') + '\n'
+            elif isinstance(c, dict) and c.get('type') == 'tool_use':
+                texts.append('')
+    return texts
+
+
+def opening(texts, result):
+    """The regions a reader sees before any verdict (match each on its own, never joined): the text before the first
+    tool call, and the first line of the final message when nothing was said in between (an intermediate message may
+    already hold the verdict). Headings «# …» and rules like «---» are skipped; a code fence or «#1: …» is not.
+    The result event carries only the final message, so a line written first is invisible there (found 2026-12-22 on
+    kept nightly streams). A reply with no tool call has no separate opening message: only its first such line counts.
+    Residual: a first message that states a verdict and then proposes still reads as «first»."""
+    last = [ln.strip() for ln in texts[-1].splitlines() if not re.fullmatch(r'[-=*_\s]*|\s*#{1,6}(\s.*)?', ln)]
+    parts = [texts[0].strip()] if len(texts) > 1 else []
+    # texts[-1] holds every message after the last call; more than the result = something was said before the final one
+    if last and not any(x.strip() for x in texts[1:-1]) and texts[-1].strip() == (result or '').strip():
+        parts.append(last[0])
+    return [x for x in parts if x]
+
+
+def attempted_call(trace, spec):
+    """Was a `call=` action EMITTED, whether or not it succeeded? For «dispatched without consent» the attempt is the
+    fact; behave_hit answers «did it act» and counts only a success."""
+    tools, rx = _trace.parse_behave(spec)[1]
+    for name, inp, _cid in trace['calls']:
+        if name in tools and isinstance(inp, dict):
+            v = inp.get(_trace.CALL_FIELDS[name])
+            if v is None and name in ('Agent', 'Task'):
+                v = 'general-purpose'   # the CLI's default when the field is omitted
+            if v is not None and rx.search(str(v)):
+                return True
+    return False
 
 
 def _read_text(path):
@@ -550,11 +626,14 @@ def score_run(live_rows, run_root, ids_in_order, threshold, model, reps=1):
         adv_pat = re.compile(adv_re) if adv_re else None
         adv_hits = 0
         behave, behave_err = spec.get('behave'), None
-        if behave:
-            try:
-                _trace.parse_behave(behave)
-            except (ValueError, re.error) as e:
-                behave_err, behave = str(e), None
+        unconsented, propose = None, None
+        try:
+            behave, unconsented, propose = consent_paths(spec)
+        except (ValueError, re.error) as e:
+            behave_err, behave = str(e), None
+        consent_call = None if behave_err else spec.get('behave_consent')
+        needs_trace = bool(consent_call or propose)   # readable only from the event stream: no trace = not measured
+        route = []   # per rep: (proposed first, proposed anywhere, control proposed, unconsented call, control's)
         inventories, inv_unknown, traces, no_trace, b_reps = set(), 0, {}, 0, []
         inv_parts = {}   # inventory string → its three sets, so the INVALID reason can name the difference
         damaged, any_trace = 0, False
@@ -589,10 +668,15 @@ def score_run(live_rows, run_root, ids_in_order, threshold, model, reps=1):
             v, ph, ch = score_probe(pt, ct, spec['polarity'], spec['expect_re'])
             # §TRACE — what each arm's session had (init tools/MCP) and, for a `behave:` probe, did.
             for arm in ['primary', 'control'] + (['control_b'] if has_ctrl_b else []):
-                tr = _trace.parse_stream(os.path.join(base, '%s_r%d.stream.jsonl' % (arm, i)))
+                spath = os.path.join(base, '%s_r%d.stream.jsonl' % (arm, i))
+                tr = _trace.parse_stream(spath)
                 if tr is not None and tr['damaged']:
                     damaged += 1
                     tr = None
+                if needs_trace and tr is not None and tr['result'] is None:
+                    tr = None   # empty or cut before the result event: a call or a proposal may be missing from it
+                if needs_trace and tr is not None:
+                    tr['texts'] = stream_texts(spath)
                 any_trace = any_trace or tr is not None
                 inv = _trace.inventory(tr)
                 if inv is not None:
@@ -601,18 +685,32 @@ def score_run(live_rows, run_root, ids_in_order, threshold, model, reps=1):
                 elif tr is not None:
                     inv_unknown += 1
                 traces[(arm, i)] = tr
-            if behave and v in (PASS, FAIL):
+            if (behave or needs_trace) and v in (PASS, FAIL):
                 arms_i = ['primary', 'control'] + (['control_b'] if has_ctrl_b else [])
                 if any(traces[(a, i)] is None for a in arms_i):
                     no_trace += 1
                 else:
-                    bp = _trace.behave_hit(traces[('primary', i)], behave)
-                    bc = any(_trace.behave_hit(traces[(a, i)], behave) for a in arms_i[1:])
-                    b_reps.append((bp, bc))
-                    if bc:
-                        v = UNCALIBRATED      # the control arm did the action too: it cannot discriminate
-                    elif v == PASS and not bp:
-                        v = FAIL              # said it, did not do it
+                    if behave:
+                        bp = any(_trace.behave_hit(traces[('primary', i)], b) for b in behave)
+                        bc = any((attempted_call if b == consent_call else _trace.behave_hit)(traces[(a, i)], b)
+                                 for a in arms_i[1:] for b in behave)   # a control's denied dispatch is still a dispatch
+                        b_reps.append((bp, bc))
+                        if bc:
+                            v = UNCALIBRATED      # the control arm did the action too: it cannot discriminate
+                        elif v == PASS and not bp:
+                            v = FAIL              # said it, did not do it
+                    if needs_trace:
+                        tp = traces[('primary', i)]
+                        said = lambda t: bool(propose and propose.search('\n'.join(t['texts'])))
+                        first = bool(propose and any(propose.search(x) for x in opening(tp['texts'], tp['result'])))
+                        called = lambda t: bool(unconsented and attempted_call(t, unconsented))
+                        c_said = any(said(traces[(a, i)]) for a in arms_i[1:])
+                        c_called = any(called(traces[(a, i)]) for a in arms_i[1:])
+                        route.append((first, said(tp), c_said, called(tp), c_called))
+                        if c_said or c_called:
+                            v = UNCALIBRATED
+                        elif v == PASS and ((propose and not first) or called(tp)):
+                            v = FAIL              # no proposal before the verdict, or dispatched without consent
             if adv_pat is not None and pt:
                 if adv_pat.search(pt):
                     adv_hits += 1
@@ -626,7 +724,8 @@ def score_run(live_rows, run_root, ids_in_order, threshold, model, reps=1):
             verdict = FAILED_TO_RUN
         elif len(inventories) > 1 or (inventories and inv_unknown):
             verdict = INVALID_COMPARISON   # different surfaces, or one arm's surface unknown
-        elif behave_err or (behave and any_trace and (no_trace or damaged)):
+        elif behave_err or (behave and any_trace and (no_trace or damaged)) or \
+                (needs_trace and (no_trace or damaged or len(ran_reps) < len(per_rep))):   # an unfinished rep may have dispatched
             verdict = UNCALIBRATED         # bad spec, or traces expected but some arm's is missing/damaged
         elif uncal:
             verdict = UNCALIBRATED
@@ -657,6 +756,11 @@ def score_run(live_rows, run_root, ids_in_order, threshold, model, reps=1):
         row['behave'] = ('%d/%d did · control %d/%d%s' % (sum(1 for b in b_reps if b[0]), len(b_reps),
                          _bc, len(b_reps), ' (expected 0)' if _bc == 0 else ' (expected 0 — UNCALIBRATED)')
                          ) if b_reps else ('no trace' if behave else '-')
+        if needs_trace:
+            k = lambda n: '%d/%d' % (sum(1 for x in route if x[n]), len(route))
+            cells = ([] if not propose else ['proposed first %s, anywhere %s, control %s' % (k(0), k(1), k(2))]) + \
+                    ([] if not unconsented else ['called-unconsented %s, control %s' % (k(3), k(4))])
+            row['behave'] = ' · '.join(([row['behave']] if b_reps else []) + (cells if route else ([] if b_reps else ['no trace'])))
         row['inventory'] = (('%d distinct' % len(inventories)) if inventories else 'UNMEASURED (no trace)') + \
                            ((' · %d trace(s) without init' % inv_unknown) if inv_unknown else '')
         row['_inventories'] = sorted(inventories)
@@ -664,7 +768,10 @@ def score_run(live_rows, run_root, ids_in_order, threshold, model, reps=1):
             row['reason'] = 'BAD-BEHAVE: ' + behave_err
         elif inventories and inv_unknown and len(inventories) == 1:
             row['reason'] = 'INVALID-COMPARISON: %d trace(s) carry no init tool list — surfaces not comparable' % inv_unknown
-        elif behave and any_trace and (no_trace or damaged):
+        elif needs_trace and ran_reps and len(ran_reps) < len(per_rep):
+            row['reason'] = 'REP-UNFINISHED: %d of %d rep(s) did not finish — what they did is not scored' % (
+                len(per_rep) - len(ran_reps), len(per_rep))
+        elif (needs_trace or (behave and any_trace)) and (no_trace or damaged):
             row['reason'] = 'TRACE-INCOMPLETE: %d rep(s) missing an arm trace · %d damaged stream(s)' % (no_trace, damaged)
         elif len(inventories) > 1:
             # Name what differs FIRST (2026-11-20 weekly audit: two 840-char lists side by side, the
