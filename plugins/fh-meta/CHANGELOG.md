@@ -11,6 +11,7 @@
   - Still not caught: abbreviated long options (`--discard`, `--forc`, `--del`), `git -c gc.pruneExpire=now gc`, and deletes sent through `update-ref --stdin`.
 
 ### Changed
+- `scripts/probe_live_eval.sh` (shipped) removes `.claude/regression` from every arm's clone before the session starts, through the runner's `--setup`. The folder holds the probe prompts, patterns and pre-registrations, and an arm could open it. `git status` in the clone stays clean, and a failed removal voids the rep. Other tracked files that name probes stay readable. Lanes HP1–HP3 in `scripts/test_probe_live_eval_lanes.sh`.
 - Live-eval scorer (`scripts/probe_live_eval_lib.py`, shipped) can score a proposal and consent-dependent calls. No existing probe uses the new fields, so nightly verdicts are unchanged.
   - `propose_re`: a proposal that must stand before the verdict, read from the event stream (text before the first tool call, or the first line of the final message). The stream's `result` holds only the final message, so a line written first was invisible to the scorer.
   - `behave_consent` with `consent: none|granted`: calls that need a dispatch consent are credited only under `granted`. Otherwise they are reported as `called-unconsented` and the rep cannot PASS. A live run refuses `granted`, because its clone never carries a consent record.

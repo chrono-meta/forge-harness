@@ -96,6 +96,13 @@ SIM_RUNNER="${FH_SIM_RUNNER_BIN:-$REPO_ROOT/scripts/sim_isolated_run.sh}"
 # the control without it 2/2. FH_LIVE_ARM_SETTINGS overrides the path; set to the empty string = no --settings.
 if [ "${FH_LIVE_ARM_SETTINGS+set}" = set ]; then ARM_SETTINGS="$FH_LIVE_ARM_SETTINGS"; else ARM_SETTINGS="$REPO_ROOT/scripts/live_eval_arm_settings.json"; fi
 
+# Hide the probe files from every arm (2026-12-22). `.claude/regression` holds the prompts, patterns, expected results and
+# pre-registrations, and an arm can open them. Done through the runner's --setup, not its ARM_BLIND_PATHS: a closed kit pins
+# sim_isolated_run.sh by hash (scripts/fixtures/skillvalue_ab_2026-12-19/EXTERNAL_PINS). skip-worktree first, so the
+# clone's git status does not list the removal to the arm. A failed step makes the runner void the rep (SETUP FAILED).
+# Not hidden: other tracked files that name probes (this script, its lanes, the CHANGELOG).
+ARM_HIDE='git ls-files -z -- .claude/regression | xargs -0 git update-index --skip-worktree -- && rm -rf .claude/regression && [ ! -e .claude/regression ] && [ -z "$(git status --porcelain -- .claude/regression)" ]'
+
 # ── file-header constant — the "문턱" the design brief calls for. Change here, not per-invocation. ──
 # 🟢 MEASURED BASIS (2026-09-29) — the value is unchanged; what changed is that it now has one.
 #    Nightly pass_rate since the roster was fixed at 12 probes (09-19 … 09-29, 11 nights):
@@ -310,6 +317,7 @@ while IFS= read -r id; do
   # control are offered the same tools; absent file = the observe set only
   XT=(); [ -f "$SPEC_DIR/$id.extra_tools.txt" ] && XT=(--extra-tools "$(cat "$SPEC_DIR/$id.extra_tools.txt")")
   [ -n "$ARM_SETTINGS" ] && XT+=(--settings "$ARM_SETTINGS")   # same plugin pin for primary, control, control_b
+  XT+=(--setup "$ARM_HIDE")
   probe_out="$OUTDIR/$id"
   mkdir -p "$probe_out"
 

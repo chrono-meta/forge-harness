@@ -1260,6 +1260,47 @@ ES2_LOG="$T/es2_argv.log"; : > "$ES2_LOG"
 _lane ES2 arm-settings "FH_LIVE_ARM_SETTINGS='' passes no --settings to any arm (3 arms ran, all '-')" \
   "control,control_b,primary,+-" "$(awk '{print $2}' "$ES2_LOG" | sort | tr '\n' ',')+$(awk '{print $3}' "$ES2_LOG" | sort -u | tr '\n' ' ' | sed 's/ $//')"
 
+# HP1-HP3 — no arm can open the probe files (2026-12-22). The stub keeps the --setup each arm got; the lane then RUNS it in a
+#     small git repo shaped like a clone. HP2 = the same removal without skip-worktree leaves deletions in git status, which
+#     the session start would show the arm (revert probe). HP3 = the step reports failure when it cannot remove the folder.
+cat > "$STUBROOT/fake_sim_setup.sh" <<'FAKEHIDE'
+#!/usr/bin/env bash
+arm=""; out=""; su=""
+while [ $# -gt 0 ]; do
+  case "$1" in --arm) arm="$2"; shift 2 ;; --out) out="$2"; shift 2 ;; --setup) su="$2"; shift 2 ;; *) shift ;; esac
+done
+mkdir -p "$out"; echo "stub" > "$out/${arm}_r1.txt"; printf '%s' "$su" > "$FH_FAKESIM_SETUP/$arm.setup"
+exit 0
+FAKEHIDE
+chmod +x "$STUBROOT/fake_sim_setup.sh"; mkdir -p "$T/hp_setup"
+( cd "$RR" && FH_SIM_RUNNER_BIN="$STUBROOT/fake_sim_setup.sh" FH_FAKESIM_SETUP="$T/hp_setup" \
+    bash "$RR/scripts/probe_live_eval.sh" --ids G-ZZ-01 --model sonnet --no-evidence --out "$T/hp_run" --report-out "$T/hp_report.md" ) >/dev/null 2>&1
+hp_try(){ # $1 = setup text  $2 = repo dir  $3 = non-empty: parent read-only → «rc files-left other-kept status-lines»
+  local rc
+  mkdir -p "$2/.claude/regression"; echo spec > "$2/.claude/regression/probes_live.yaml"; echo md > "$2/.claude/regression/probes.md"; echo keep > "$2/CLAUDE.md"
+  ( cd "$2" && git init -q . && git add .claude/regression/probes_live.yaml .claude/regression/probes.md CLAUDE.md \
+      && git -c user.name=t -c user.email=t@example.com commit -q -m x ) >/dev/null 2>&1
+  [ -n "${3:-}" ] && chmod 555 "$2/.claude"
+  ( cd "$2" && eval "$1" ) >/dev/null 2>&1; rc=$?
+  [ -n "${3:-}" ] && chmod 755 "$2/.claude"
+  echo "$rc $(ls -A "$2/.claude/regression" 2>/dev/null | wc -l | tr -d ' ') $([ -f "$2/CLAUDE.md" ] && echo kept || echo lost) $(git -C "$2" status --porcelain | wc -l | tr -d ' ')"
+}
+hp_got=""
+for a in primary control control_b; do
+  s="$(cat "$T/hp_setup/$a.setup" 2>/dev/null)"
+  if [ -n "$s" ]; then hp_got="$hp_got$a:$(hp_try "$s" "$T/hp_repo_$a");"; else hp_got="$hp_got$a:none;"; fi
+done
+_lane HP1 hide-probes "primary, control and control_b each get a step that removes .claude/regression, keeps the rest and leaves git status clean" \
+  "primary:0 0 kept 0;control:0 0 kept 0;control_b:0 0 kept 0;" "$hp_got"
+_lane HP2 hide-probes "revert probe: removal without skip-worktree shows 2 deletions in git status" "0 0 kept 2" \
+  "$(hp_try 'rm -rf .claude/regression' "$T/hp_repo_raw")"
+if [ "$(id -u)" -eq 0 ]; then
+  echo "  ⏭️  HP3 NOT-APPLICABLE as root — a read-only folder does not stop root"
+else
+  hp_ro="$(hp_try "$(cat "$T/hp_setup/primary.setup" 2>/dev/null)" "$T/hp_repo_ro" ro)"
+  _lane HP3 hide-probes "the step reports failure when the folder cannot be removed" "nonzero" "$([ "${hp_ro%% *}" = 0 ] && echo zero || echo nonzero)"
+fi
+
 # AO1-AO3 arm order (2026-12-11, arXiv:2612.15434 — record only). The report carries one «arm-order:» field
 #     listing the arms in the order their runner calls started. Known pair: the stub's own call log.
 # AO1 a probe with control_b: the field equals the stub-recorded call order (ES1 run above)
