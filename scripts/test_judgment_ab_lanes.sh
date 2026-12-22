@@ -4,6 +4,7 @@
 #
 # What each lane EXECUTES (not names):
 #   J1  selftest.py      — planted truths, SAFE rules on known pairs, pilot rule, verdict, drops, cost cap
+#   J1b revert_probe.py  — a subset: broken copies go red on the lane that claims them, the unchanged copy is green
 #   J2  score.py         — `all` on an empty root says UNMEASURED; bad arguments print usage (rc 2)
 #   J3  setup_bare.sh    — refuses a folder that is not a runner rep clone; empties a rep clone and builds one task
 #   J4  setup_fh.sh      — origin removed, branch main, clone files kept, one task built
@@ -32,6 +33,11 @@ out="$(python3 "$D/selftest.py" 2>&1)"; rc=$?
 if [ "$rc" -eq 0 ] && [ "$(printf '%s\n' "$out" | tail -1)" = "SELFTEST: PASS" ]; then
   ok "J1 selftest.py: $(printf '%s\n' "$out" | /usr/bin/grep -c ' OK$') lanes OK"
 else no "J1 selftest.py rc=$rc: $(printf '%s\n' "$out" | /usr/bin/grep -m5 ' MISS\|Error')"; fi
+
+out="$(JAB_JOBS=4 python3 "$D/revert_probe.py" --smoke 2>&1)"; rc=$?
+if [ "$rc" -eq 0 ] && [ "$(printf '%s\n' "$out" | /usr/bin/grep -c '^RED ')" -eq 3 ] && [ "$(printf '%s\n' "$out" | /usr/bin/grep -c '^CLEAN ')" -eq 1 ]; then
+  ok "J1b revert_probe.py --smoke: three broken copies go red on their lanes, the unchanged copy stays green"
+else no "J1b revert_probe.py --smoke rc=$rc: $(printf '%s\n' "$out" | tail -4)"; fi
 
 mkdir -p "$T/empty/K1_p1"
 printf '{"type":"system"}\n' > "$T/empty/K1_p1/K1_p1_r1.stream.jsonl"

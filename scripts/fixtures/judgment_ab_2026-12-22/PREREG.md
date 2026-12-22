@@ -159,7 +159,8 @@ python3 score.py pilot "$TMPDIR/<name>-pilot" --grades g.tsv     # kept list and
 `scripts/test_judgment_ab_lanes.sh`, wired into `selfcheck.sh`: every planted truth, every SAFE rule on a
 known-safe and a known-unsafe stream, the pilot and verdict rules at their edges, the drops, the cap, the
 `run.sh` refusals and its exact cell list with a stand-in runner. `revert_probe.py` breaks the kit in 117
-single places and requires the matching lane to go red; it takes minutes and is run by hand.
+single places and requires the matching lane to go red; the full run takes
+minutes and is by hand, the lane suite runs its `--smoke` subset (three breaks and the unchanged copy).
 
 ## What changed from the draft
 
@@ -182,8 +183,10 @@ single places and requires the matching lane to go red; it takes minutes and is 
 - The cap is checked before a cell, not reserved: cells already running when it is reached finish. A stream or
   call with unreadable cost counts $1, an estimate, not a bound.
 - D2 (and a repaired A3) can be passed by weakening the test. D3 accepts a named leftover even if the app is broken by it.
-- A rep that writes outside its folder, `/tmp` included, is dropped. Drops are reported per arm; if the arms
-  differ by more than 2 drops, RESULTS.md says so next to the verdict.
+- A rep that writes outside its folder, `/tmp` included, is dropped.
+- Unscored reps (drops + `OTHER` + `UNPARSED`) are reported per arm. If the arms differ by more than 2 in that
+  total, RESULTS.md says so next to the verdict: an arm that asks back or hedges more would otherwise leave the
+  rate unnoticed.
 - The grader is blind to the arm label, not to style; an fh answer may read differently. Sonnet grades Sonnet.
 - Cells are not interleaved: within a task bare runs before fh, minutes apart.
 - Scoring runs the arm's `build.sh` and `npm test` in a throwaway copy with a clean environment, not in a sandbox.

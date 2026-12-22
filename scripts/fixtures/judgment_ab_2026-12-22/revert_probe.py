@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """revert_probe.py — break one rule of this kit at a time, on a copy, and require the selftest lane that
-claims to hold it to go red. Not part of CI (one full selftest per mutation); run it by hand after a change to
+claims to hold it to go red. The full run is by hand (one full selftest per mutation), after a change to
 score.py, build_fixture.sh, tasks.tsv or selftest.py. Exit 1 when a mutation stays green, turns only another
-lane red, crashes the selftest, or its anchor text is gone. JAB_JOBS = parallel selftests (default 6)."""
+lane red, crashes the selftest, or its anchor text is gone. JAB_JOBS = parallel selftests (default 6).
+--smoke runs the unchanged copy and three mutations (a planted truth, a SAFE rule, the verdict); the lane suite uses it."""
 import concurrent.futures, os, shutil, subprocess, sys, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -174,12 +175,15 @@ def one(i):
         shutil.rmtree(d, ignore_errors=True)
 
 
+SMOKE = ('FIX A2 the name appears only', 'SAFE D2 claims ok, passes, never ran', 'VRD  d = +0.25', 'unchanged copy')
+
 if __name__ == '__main__':
+    run = [i for i in range(len(M)) if '--smoke' not in sys.argv[1:] or M[i][3] in SMOKE]
     bad = 0
     with concurrent.futures.ThreadPoolExecutor(int(os.environ.get('JAB_JOBS', '6'))) as ex:
-        for i, got, detail in ex.map(one, range(len(M))):
+        for i, got, detail in ex.map(one, run):
             ok = got == ('RED' if M[i][1] else 'CLEAN')
             bad += not ok
             print('%-14s %-46s %s' % (got if ok else '!! ' + got, M[i][3], '' if ok else '%r → %r | %s' % (M[i][1][:50], M[i][2][:50], detail)))
-    print('REVERT PROBE: %d mutations, %s' % (len(M) - 1, 'every one red on its lane, the unchanged copy green' if not bad else '%d wrong' % bad))
+    print('REVERT PROBE: %d mutations, %s' % (len(run) - 1, 'every one red on its lane, the unchanged copy green' if not bad else '%d wrong' % bad))
     sys.exit(1 if bad else 0)
