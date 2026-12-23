@@ -50,7 +50,8 @@
 #
 # EXIT  0 = nothing left in the worktree that its removal would destroy
 #       1 = something is still worktree-only: tracks/ files not yet reclaimed · both-sides DIFF ·
-#           OUTSIDE artifacts a human must dispose of (listed, never auto-copied)
+#           OUTSIDE artifacts a human must dispose of (listed, never auto-copied) ·
+#           uncommitted changes to tracked files · an unfinished merge/rebase/cherry-pick/revert/bisect
 #       2 = usage / not a worktree of a main checkout
 #       10 = the sweep itself could not be trusted — enumerator failed (git status / diff), the
 #            enumeration was PARTIAL (a git warning), the main-worktree root did not resolve, the
@@ -91,7 +92,11 @@ NAME="$(basename "$WT")"; TS="$(date +%Y%m%d-%H%M%S)"
 LIST="$DST/_meta/dispatch/reclaim_${NAME}_${TS}.txt"
 
 # 1. ENUMERATE — the list lands in a file FIRST (the evidence that survives the copy)
-ONLY=(); DIFF=(); OUTSIDE=(); SKIPPED=(); ZONE=(); CONFIG=(); _DIRTY=0
+ONLY=(); DIFF=(); OUTSIDE=(); SKIPPED=(); ZONE=(); CONFIG=(); TRACKED=(); _DIRTY=0
+_OP=''; for _f in MERGE_HEAD CHERRY_PICK_HEAD REVERT_HEAD rebase-merge rebase-apply sequencer BISECT_LOG; do
+  # branch_claim.sh's list + sequencer: a multi-commit pick/revert keeps only that after one step is committed
+  [ -e "$GITDIR/$_f" ] && _OP="${_OP:+$_OP }$_f"
+done
 _p=''; _k=''   # 🟥 A-7 — `set -u` kills the loop below if a warning line arrives first
 
 # 1-a. OUTSIDE — every path git will NOT carry, outside `tracks/`. Source is git itself, not a
@@ -174,7 +179,7 @@ _regenerable() {
 #    ([[feedback_compare_beats_pinning_a_constant]]). B-5: `core.quotePath=false` so a non-ASCII
 #    path prints as itself — the script tells a human to «move or delete each one», and they cannot
 #    find a file named `\355\225\234.md`.
-_ST=$(LC_ALL=C git -C "$WT" -c core.quotePath=false status --porcelain --ignored -uall 2>&1); _ST_RC=$?
+_ST=$(LC_ALL=C git -C "$WT" -c core.quotePath=false status --porcelain --ignored --ignore-submodules=none -uall 2>&1); _ST_RC=$?
 if [ "$_ST_RC" -ne 0 ]; then
   echo "🟥 git status failed (rc=$_ST_RC) — the worktree could not be enumerated." >&2
   echo "   An empty result here is NOT «clean». Do NOT remove the worktree." >&2
@@ -197,7 +202,11 @@ while IFS= read -r _l; do
     #    denied`, so rc alone does not see a PARTIAL enumeration — and a partial enumeration is
     #    exactly «unlooked rendered as none». Louder than the `2>/dev/null` it replaced, not quieter.
     'warning:'*|'fatal:'*|'error:'*) printf '   %s\n' "$_l" >&2; _DIRTY=1; continue ;;
-    *) continue ;;                      # tracked states (M/A/D/R/U…) die with nothing
+    # A tracked change that is not committed exists only here (2026-12-23). This arm used to skip it as
+    # «dies with nothing»: a merge whose resolution was only staged was told «safe to: git worktree
+    # remove», rc 0. git refuses that removal without --force, so the wrong green invites the --force.
+    # Unlike an ignored sentinel this block is clearable in one step: commit.
+    *) TRACKED+=("$_l"); continue ;;
   esac
   case "$_p" in '"'*'"') _p="${_p#\"}"; _p="${_p%\"}" ;; esac   # git quotes non-ASCII paths
   # 🟥 A-10/A-11 — `tracks/` gets its OWN bucket, before anything else looks at it. The 2nd-round
@@ -251,21 +260,25 @@ fi
 
 {
   echo "# worktree_reclaim — $WT → $ROOT  ($TS)"
-  echo "# blocking: only-in ${#ONLY[@]} · differ ${#DIFF[@]} · outside ${#OUTSIDE[@]}   |   non-blocking: skipped ${#SKIPPED[@]} · tracks-zone ${#ZONE[@]} · config ${#CONFIG[@]}   mode: ${MODE:-enumerate}"
+  echo "# blocking: only-in ${#ONLY[@]} · differ ${#DIFF[@]} · outside ${#OUTSIDE[@]} · uncommitted ${#TRACKED[@]}   |   non-blocking: skipped ${#SKIPPED[@]} · tracks-zone ${#ZONE[@]} · config ${#CONFIG[@]}   mode: ${MODE:-enumerate}"
   [ -d "$SRC" ] || echo "# note: worktree has no tracks/ — that ZONE is empty, which is not 'nothing to reclaim'"
   for p in ${ONLY[@]+"${ONLY[@]}"}; do echo "ONLY	$p"; done
   for p in ${DIFF[@]+"${DIFF[@]}"}; do echo "DIFF	$p"; done
   for p in ${OUTSIDE[@]+"${OUTSIDE[@]}"}; do echo "OUTSIDE	$p"; done
+  for p in ${TRACKED[@]+"${TRACKED[@]}"}; do echo "TRACKED	$p"; done
+  [ -z "$_OP" ] || echo "IN-PROGRESS	$_OP"
   for p in ${SKIPPED[@]+"${SKIPPED[@]}"}; do echo "SKIP	$p"; done
   for p in ${ZONE[@]+"${ZONE[@]}"}; do echo "ZONE	$p"; done
   for p in ${CONFIG[@]+"${CONFIG[@]}"}; do echo "CONFIG	$p"; done
 } > "$LIST" || { echo "🟥 cannot write list file $LIST" >&2; exit 10; }
 echo "── worktree_reclaim: $NAME ──"
-echo "   ⛔ blocking: only-in ${#ONLY[@]} · differ ${#DIFF[@]} · outside ${#OUTSIDE[@]}   |   ℹ️  non-blocking: skipped ${#SKIPPED[@]} · tracks-zone ${#ZONE[@]} · config ${#CONFIG[@]}"
+echo "   ⛔ blocking: only-in ${#ONLY[@]} · differ ${#DIFF[@]} · outside ${#OUTSIDE[@]} · uncommitted ${#TRACKED[@]}   |   ℹ️  non-blocking: skipped ${#SKIPPED[@]} · tracks-zone ${#ZONE[@]} · config ${#CONFIG[@]}"
 echo "   list: ${LIST#$ROOT/}"
 for p in ${ONLY[@]+"${ONLY[@]}"}; do echo "   ONLY  $p"; done
 for p in ${DIFF[@]+"${DIFF[@]}"}; do echo "   DIFF  $p   (both sides exist and differ — NOT copied, merge by hand)"; done
 for p in ${OUTSIDE[@]+"${OUTSIDE[@]}"}; do echo "   OUTSIDE  $p   (untracked — git will not carry this, NOT auto-copied)"; done
+for p in ${TRACKED[@]+"${TRACKED[@]}"}; do echo "   UNCOMMITTED  $p   (tracked, but this version is in no commit)"; done
+[ -z "$_OP" ] || echo "   IN-PROGRESS  $_OP"
 for p in ${SKIPPED[@]+"${SKIPPED[@]}"}; do echo "   SKIP  $p   (on the named regenerable/sentinel list — does not block)"; done
 [ "${#ZONE[@]}" -gt 0 ] && echo "   ZONE  ${#ZONE[@]} path(s) under tracks/ — judged by the tracks/ zone above, not here"
 for p in ${CONFIG[@]+"${CONFIG[@]}"}; do echo "   CONFIG  $p   (worktree-local session config — will be DESTROYED with the worktree)"; done
@@ -312,6 +325,12 @@ if [ "${#OUTSIDE[@]}" -gt 0 ]; then
   echo "🟥 ${#OUTSIDE[@]} untracked path(s) live ONLY in the worktree and git will not carry them."
   echo "   NOT copied — the destination is a judgment call, not a default."
   echo "   Move or delete each one, then re-run. Until then: do NOT remove the worktree (rc=1)."
+  exit 1
+fi
+if [ "${#TRACKED[@]}" -gt 0 ] || [ -n "$_OP" ]; then
+  [ "${#TRACKED[@]}" -eq 0 ] || echo "🟥 ${#TRACKED[@]} uncommitted change(s) to tracked files live ONLY in the worktree — commit them (or discard them on purpose)."
+  [ -z "$_OP" ] || echo "🟥 a git operation is unfinished here ($_OP) — finish or abort it."
+  echo "   Until then: do NOT remove the worktree (rc=1)."
   exit 1
 fi
 # 🟥 A-4 — the green line used to be unconditional, so it said «nothing left» forty lines under a
