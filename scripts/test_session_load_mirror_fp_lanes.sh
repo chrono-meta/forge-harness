@@ -135,8 +135,8 @@ for n in 'sp ace' 'a -> b'; do
 done
 DIRTY="$(printf '{"source":"startup"}' | HUB_DIR="$HUB" BE_DIR="$BE" bash "$SUBJECT" 2>&1)"
 for n in 'sp ace' 'a -> b'; do
-  has "$CLEAN" "  - tracks-meta/$n.md" && bad "L9b control — committed «$n» should be demoted"
-  has "$DIRTY" "  - tracks-meta/$n.md" && ok "L9b dirty «$n» listed" || bad "L9b dirty «$n» NOT listed (fail-open)"
+  has "$CLEAN" "  - tracks-meta/$n.md" && bad "L9b control — committed «${n}» should be demoted"
+  has "$DIRTY" "  - tracks-meta/$n.md" && ok "L9b dirty «${n}» listed" || bad "L9b dirty «${n}» NOT listed (fail-open)"
 done
 
 # L12 git calls must not grow with the number of candidate mirrors (counted, not timed).
@@ -188,11 +188,12 @@ has "$OUT6" 'could not be listed' && ok "L18 no temp dir → the missing list is
 
 # L19 stopping the hook from outside leaves no temp dir behind.
 mkdir -p "$T/tt"
+left_tmp() { [ -n "$(find "$T/tt" -name 'fhsl.*' -print 2>/dev/null)" ]; }
 printf '{"source":"startup"}' | TMPDIR="$T/tt" GITSLEEP=12 FH_LOAD_DEADLINE=9 PATH="$SHIM:$PATH" HUB_DIR="$HUB" BE_DIR="$BE" bash "$SUBJECT" >/dev/null 2>&1 &
-lp=$!; for i in $(seq 1 40); do ls "$T/tt" | /usr/bin/grep -q fhsl && break; sleep 0.1; done
-ls "$T/tt" | /usr/bin/grep -q fhsl || bad "L19 control — the load never made its temp dir"
+lp=$!; for i in $(seq 1 40); do left_tmp && break; sleep 0.1; done
+left_tmp || bad "L19 control — the load never made its temp dir"
 kill -TERM "$lp" 2>/dev/null; wait "$lp" 2>/dev/null
-ls "$T/tt" | /usr/bin/grep -q fhsl && bad "L19 a stopped load left its temp dir" || ok "L19 a stopped load leaves no temp dir"
+left_tmp && bad "L19 a stopped load left its temp dir" || ok "L19 a stopped load leaves no temp dir"
 
 # L16/L17 busy folders: counted, never silently shortened; handoff/ in full. Closed items stay mapped.
 mkdir -p "$BE/tracks-meta/busy"
