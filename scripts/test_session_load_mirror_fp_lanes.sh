@@ -11,6 +11,11 @@
 # case that is NOT provably old-and-identical (L2–L6, L8–L11) must still be listed. L0 is the instrument
 # control — the hook actually reached the freshness block — so a script that dies early cannot
 # pass L1 by printing nothing.
+#
+# L12–L17 (2026-12-23): the hook overran its registered timeout at every session start in December, and
+# an overrun hook's output is discarded. They hold: git calls do not grow with the number of mirrors ·
+# a run that hits its own deadline still prints what it had, says so on line 1 and leaves no child
+# behind · a normal run never says it was cut · a busy folder is counted, handoff/ is named in full.
 . "$(dirname "${BASH_SOURCE[0]}")/fixture_guard_lib.sh"   # scrub inherited GIT_* env first (#1088)
 set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -118,6 +123,91 @@ if has "$LIST2" "- tracks-meta/same.md" \
 else
   bad "L11 git unavailable → silent or demoted"; printf '%s\n' "$OUT2" | tail -8
 fi
+
+# L9b/L9c same as L9, for names git quotes or that look like a rename in `git status` output.
+for n in 'sp ace' 'a -> b'; do
+  printf 'v1\n' > "$HUB/tracks/_meta/$n.md"; mirror "$HUB/tracks/_meta/$n.md" "$BE/tracks-meta/$n.md"
+done
+G add tracks-meta >/dev/null 2>&1; GIT_AUTHOR_DATE="$OLD" GIT_COMMITTER_DATE="$OLD" G commit -qm odd-names >/dev/null
+CLEAN="$(printf '{"source":"startup"}' | HUB_DIR="$HUB" BE_DIR="$BE" bash "$SUBJECT" 2>&1)"
+for n in 'sp ace' 'a -> b'; do
+  printf 'v2\n' > "$HUB/tracks/_meta/$n.md"; mirror "$HUB/tracks/_meta/$n.md" "$BE/tracks-meta/$n.md"
+done
+DIRTY="$(printf '{"source":"startup"}' | HUB_DIR="$HUB" BE_DIR="$BE" bash "$SUBJECT" 2>&1)"
+for n in 'sp ace' 'a -> b'; do
+  has "$CLEAN" "  - tracks-meta/$n.md" && bad "L9b control — committed «${n}» should be demoted"
+  has "$DIRTY" "  - tracks-meta/$n.md" && ok "L9b dirty «${n}» listed" || bad "L9b dirty «${n}» NOT listed (fail-open)"
+done
+
+# L12 git calls must not grow with the number of candidate mirrors (counted, not timed).
+REALGIT="$(command -v git)"
+SHIM="$T/shim"; mkdir -p "$SHIM"
+cat > "$SHIM/git" <<EOF
+#!/bin/bash
+echo "\$*" >> "\$GITCOUNT"
+case " \$* " in *" log "*) if [ -n "\${GITSLEEP:-}" ]; then echo \$\$ > "$T/slow.pid"; exec sleep "\$GITSLEEP"; fi ;; esac
+exec "$REALGIT" "\$@"
+EOF
+chmod +x "$SHIM/git"
+load() { printf '{"source":"startup"}' | PATH="$SHIM:$PATH" HUB_DIR="$HUB" BE_DIR="$BE" bash "$SUBJECT" 2>&1; }
+export GITCOUNT="$T/count_few"; : > "$GITCOUNT"; load >/dev/null
+for i in $(seq 1 12); do
+  printf 'bulk %s\n' "$i" > "$HUB/tracks/_meta/bulk$i.md"; mirror "$HUB/tracks/_meta/bulk$i.md" "$BE/tracks-meta/bulk$i.md"
+done
+G add tracks-meta >/dev/null 2>&1; GIT_AUTHOR_DATE="$OLD" GIT_COMMITTER_DATE="$OLD" G commit -qm bulk >/dev/null
+export GITCOUNT="$T/count_many"; : > "$GITCOUNT"; OUT3="$(load)"
+few=$(wc -l < "$T/count_few" | tr -d ' '); many=$(wc -l < "$T/count_many" | tr -d ' ')
+has "$OUT3" 'bulk12.md' && [ "$few" -gt 0 ] || bad "L12 control — shim or bulk mirrors not reached (few=$few)"
+[ "$many" -le "$few" ] && ok "L12 git calls do not grow with mirrors ($few → $many for 12 more)" \
+  || bad "L12 git calls grow with mirrors ($few → $many for 12 more)"
+has "$OUT3" 'CUT SHORT' && bad "L13 control — a normal run says it was cut" || ok "L13 control — a normal run does not say it was cut"
+
+# L14/L15 deadline: git log hangs → output arrives, line 1 names the part, the hung child is gone.
+t0=$(date +%s)
+# A due weekly audit makes the body print something before the part that hangs.
+mkdir -p "$HUB/tracks/_audit"; : > "$HUB/tracks/_audit/weekly_audit_BODY-BEFORE-CUT.md"; touch -t 202001010000 "$HUB/tracks/_audit/weekly_audit_BODY-BEFORE-CUT.md"
+# (perl alarm = the hook runner's own timeout: a subject that does not bound itself dies here mute)
+printf '{"source":"startup"}' | GITSLEEP=12 FH_LOAD_DEADLINE=4 PATH="$SHIM:$PATH" HUB_DIR="$HUB" BE_DIR="$BE" \
+  perl -e 'alarm 10; exec @ARGV' bash "$SUBJECT" > "$T/out4" 2>&1
+OUT4="$(cat "$T/out4")"
+el=$(( $(date +%s) - t0 ))
+[ -s "$T/slow.pid" ] || bad "L14 control — the slow git was never reached"
+case "$OUT4" in
+  *'CUT SHORT'*'files newer than the session card'*) [ "$el" -lt 10 ] && ok "L14 deadline → cut is stated, with the part (${el}s)" || bad "L14 cut stated but only after ${el}s" ;;
+  *) bad "L14 deadline → no cut line after ${el}s (an overrun would look like «nothing new»)" ;;
+esac
+has "$OUT4" 'branch=' && bad "L14 control — the load finished, so nothing was cut"
+has "$OUT4" 'BODY-BEFORE-CUT' && ok "L14c what was printed before the cut survives it" || bad "L14c output printed before the cut was lost"
+case "$OUT4" in '🟥 [FH SessionStart] CUT SHORT'*) ok "L14b the cut line is line 1" ;; *) bad "L14b the cut line is not line 1" ;; esac
+if [ -s "$T/slow.pid" ] && ! kill -0 "$(cat "$T/slow.pid")" 2>/dev/null; then ok "L15 no child left behind after the cut"
+else bad "L15 the hung child outlived the load (or was never started)"; fi
+
+# L18 no temp dir → the newer list is stated as missing, never silently empty.
+OUT6="$(printf '{"source":"startup"}' | FH_LOAD_TMP_ROOTS=/nonexistent HUB_DIR="$HUB" BE_DIR="$BE" bash "$SUBJECT" 2>&1)"
+has "$OUT6" 'could not be listed' && ok "L18 no temp dir → the missing list is stated" || bad "L18 no temp dir → newer files vanished without a word"
+
+# L19 stopping the hook from outside leaves no temp dir behind.
+mkdir -p "$T/tt"
+left_tmp() { [ -n "$(find "$T/tt" -name 'fhsl.*' -print 2>/dev/null)" ]; }
+printf '{"source":"startup"}' | TMPDIR="$T/tt" GITSLEEP=12 FH_LOAD_DEADLINE=9 PATH="$SHIM:$PATH" HUB_DIR="$HUB" BE_DIR="$BE" bash "$SUBJECT" >/dev/null 2>&1 &
+lp=$!; for i in $(seq 1 40); do left_tmp && break; sleep 0.1; done
+left_tmp || bad "L19 control — the load never made its temp dir"
+kill -TERM "$lp" 2>/dev/null; wait "$lp" 2>/dev/null
+left_tmp && bad "L19 a stopped load left its temp dir" || ok "L19 a stopped load leaves no temp dir"
+
+# L16/L17 busy folders: counted, never silently shortened; handoff/ in full. Closed items stay mapped.
+mkdir -p "$BE/tracks-meta/busy"
+for i in $(seq 1 15); do echo n > "$BE/tracks-meta/busy/b$i.md"; echo n > "$BE/handoff/h$i.md"; done
+printf -- '---\nstatus: DONE (long tail)\n---\n' > "$BE/handoff/closed.md"
+printf -- '---\nstatus: PARTIAL — Remaining for DONE: x\n---\n' > "$BE/handoff/open.md"
+unset GITCOUNT; export GITCOUNT=/dev/null; OUT5="$(load)"
+named=$(printf '%s\n' "$OUT5" | /usr/bin/grep -c -- '- tracks-meta/busy/b[0-9]')
+rest=$(printf '%s\n' "$OUT5" | sed -n 's/.*and \([0-9]*\) more newer file(s) in tracks-meta\/busy\/.*/\1/p')
+[ $((named + ${rest:-0})) -eq 15 ] && [ "${rest:-0}" -gt 0 ] && ok "L16 busy folder: $named named + $rest counted = 15" \
+  || bad "L16 busy folder: $named named + ${rest:-none} counted ≠ 15, or not shortened"
+[ "$(printf '%s\n' "$OUT5" | /usr/bin/grep -c -- '- handoff/h[0-9]*.md')" -eq 15 ] && ok "L16b handoff/ named in full" || bad "L16b handoff/ shortened"
+has "$OUT5" 'handoff/closed.md → DONE' && ! has "$OUT5" 'handoff/open.md →' \
+  && ok "L17 status map: closed item listed, PARTIAL item not" || bad "L17 status map wrong"
 
 echo "── mirror-FP lanes: pass=$pass fail=$fail"
 [ "$fail" -eq 0 ]
