@@ -98,6 +98,10 @@ done
 
 Collection criteria: score > 30, keyword-relevant items only. Max 15 items.
 
+**Empty first answer (code 000 or 0 bytes): wait 3 s and send the same request once more, same UA.** Still empty →
+name that keyword as unreachable in the progress line, not as 0 items. (First answers came back empty in 5 of the
+digest runs of 12-18…12-23; this is a dropped connection, not the refusal above, so nothing about the request changes.)
+
 > **Write `>` as `%3E` in every URL, and give `curl` `--compressed` (measured 2026-11-22, public endpoints, generic UA).**
 > A raw `numericFilters=points>30` returns **HTTP 400** (273 B «Bad Request»); the same URL with `points%3E30` returns
 > 200 with 5 hits. The un-encoded form sat in this block for three consecutive digest runs (11-20 · 11-21 · 11-22), each
