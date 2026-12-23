@@ -98,9 +98,9 @@ done
 
 Collection criteria: score > 30, keyword-relevant items only. Max 15 items.
 
-**Empty first answer (code 000 or 0 bytes): wait 3 s and send the same request once more, same UA.** Still empty →
-name that keyword as unreachable in the progress line, not as 0 items. (First answers came back empty in 5 of the
-digest runs of 12-18…12-23; this is a dropped connection, not the refusal above, so nothing about the request changes.)
+**No HTTP answer at all (curl code 000): wait 3 s and send the same request once more, same UA.** Still none → name
+that keyword as unreachable in the progress line, not as 0 items. Any HTTP status is an answer, so a 403 or 429 with an
+empty body is a refusal: not sent again. (Seen on the first requests of 12-18, 19, 20, 21 and 23; cause unknown.)
 
 > **Write `>` as `%3E` in every URL, and give `curl` `--compressed` (measured 2026-11-22, public endpoints, generic UA).**
 > A raw `numericFilters=points>30` returns **HTTP 400** (273 B «Bad Request»); the same URL with `points%3E30` returns
