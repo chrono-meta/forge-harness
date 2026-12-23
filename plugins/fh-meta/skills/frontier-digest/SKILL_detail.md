@@ -98,6 +98,10 @@ done
 
 Collection criteria: score > 30, keyword-relevant items only. Max 15 items.
 
+**No HTTP answer at all (curl code 000): wait 3 s and send the same request once more, same UA.** Still none → name
+that keyword as unreachable in the progress line, not as 0 items. Any HTTP status is an answer, so a 403 or 429 with an
+empty body is a refusal: not sent again. (Seen on the first requests of 12-18, 19, 20, 21 and 23; cause unknown.)
+
 > **Write `>` as `%3E` in every URL, and give `curl` `--compressed` (measured 2026-11-22, public endpoints, generic UA).**
 > A raw `numericFilters=points>30` returns **HTTP 400** (273 B «Bad Request»); the same URL with `points%3E30` returns
 > 200 with 5 hits. The un-encoded form sat in this block for three consecutive digest runs (11-20 · 11-21 · 11-22), each
