@@ -22,6 +22,10 @@ mk_pair() {  # $1=root → creates $1/main (checkout) + $1/wt (worktree); echoes
     && git add .gitignore README.md && git commit -qm init && git worktree add -q ../wt -b wt-branch ) 2>/dev/null
 }
 
+# A fixture that edits the tracked .gitignore must commit it: an uncommitted tracked change blocks by
+# itself, so a «blocks» lane would pass for that reason instead of its own.
+keep_ignore() { git -C "$1" add .gitignore && git -C "$1" -c user.email=l@example.invalid -c user.name=lane commit -qm ignore; }
+
 echo "── W1 enumerate: only-in files are listed, list file written, rc=1, nothing copied ──"
 mk_pair "$T/a"; M="$T/a/main"; W="$T/a/wt"
 mkdir -p "$W/tracks/_meta/sub"; echo "signal body" > "$W/tracks/_meta/fh_signal_lost.md"; echo nested > "$W/tracks/_meta/sub/deep.yaml"
@@ -99,7 +103,7 @@ esac
 
 # 🟥 과차단 컨트롤 — 재생성 가능한 것으로 막으면 override 를 훈련시킨다(= 게이트 무장해제).
 mk_pair "$T/h"; W="$T/h/wt"; mkdir -p "$W/tracks/_meta" "$W/node_modules/x" "$W/__pycache__" "$W/dist"
-printf 'tracks/\nnode_modules/\n__pycache__/\ndist/\n.DS_Store\n*.pyc\n' > "$W/.gitignore"
+printf 'tracks/\nnode_modules/\n__pycache__/\ndist/\n.DS_Store\n*.pyc\n' > "$W/.gitignore"; keep_ignore "$W"
 echo j > "$W/node_modules/x/p.js"; echo c > "$W/__pycache__/m.pyc"; echo d > "$W/dist/out.js"
 echo s > "$W/.DS_Store"; echo y > "$W/stale.pyc"
 OUT="$(bash "$SUT" "$W" 2>&1)"; RC=$?
@@ -140,15 +144,57 @@ mk_pair "$T/k"; W="$T/k/wt"; mkdir -p "$W/tracks/_meta"; echo more >> "$W/README
 OUT="$(bash "$SUT" "$W" 2>&1)"; RC=$?
 if printf '%s' "$OUT" | grep -q "OUTSIDE  README.md"; then
   ng "W7b tracked 파일(README.md)이 «git will not carry this» 로 찍혔다 — 거짓 라벨 + 과차단"
-elif [ "$RC" -eq 0 ]; then ok "W7b tracked-modified 는 OUTSIDE 가 아니다 (커밋하면 살아남는다)"
-else ng "W7b rc=$RC (기대 0) — tracked 변경만 있는데 막았다"; fi
+elif [ "$RC" -eq 1 ] && printf '%s' "$OUT" | grep -q "UNCOMMITTED   *M README.md"; then ok "W7b tracked-modified 는 OUTSIDE 가 아니라 UNCOMMITTED 로 막는다"
+else ng "W7b rc=$RC (기대 1 + UNCOMMITTED) — 커밋 안 된 변경은 이 워크트리에만 있다"; fi
+# W7b2 (2026-12-23 에 기대값이 뒤집혔다: 종전 W7b 는 rc=0 이었다) — 한 번 커밋하면 풀려야 한다.
+( cd "$W" && git add README.md && git -c user.email=l@example.invalid -c user.name=lane commit -qm keep ) >/dev/null 2>&1
+OUT="$(bash "$SUT" "$W" 2>&1)"; RC=$?
+[ "$RC" -eq 0 ] && ok "W7b2 커밋하면 풀린다 (치울 수 있는 막음)" || ng "W7b2 커밋했는데 rc=$RC"
+
+# W10 병합 해결을 스테이징만 해 둔 상태 — 실측: rc=0 «safe to» 였다. W10b 는 트리가 깨끗해도 병합이 안 끝난 상태.
+mk_pair "$T/mg"; M="$T/mg/main"; W="$T/mg/wt"
+LG() { git -c user.email=l@example.invalid -c user.name=lane "$@"; }
+echo s > "$W/README.md"; LG -C "$W" commit -qam s; echo m > "$M/README.md"; LG -C "$M" commit -qam m
+LG -C "$W" merge -q "$(git -C "$M" rev-parse HEAD)" >/dev/null 2>&1
+echo resolved > "$W/README.md"; LG -C "$W" add README.md
+[ -f "$(git -C "$W" rev-parse --absolute-git-dir)/MERGE_HEAD" ] || ng "W10 control — 병합 중 상태가 안 만들어졌다"
+OUT="$(bash "$SUT" "$W" 2>&1)"; RC=$?
+[ "$RC" -eq 1 ] && printf '%s' "$OUT" | grep -q "IN-PROGRESS  MERGE_HEAD" && ! printf '%s' "$OUT" | grep -q "safe to" \
+  && ok "W10 스테이징만 한 병합 해결 → rc=1, 이유를 댄다" || ng "W10 rc=$RC — 병합 중인데 안 막거나 이유가 없다"
+echo s > "$W/README.md"; LG -C "$W" add README.md
+[ -z "$(git -C "$W" status --porcelain)" ] || ng "W10b control — 트리가 깨끗하지 않다"
+OUT="$(bash "$SUT" "$W" 2>&1)"; RC=$?
+[ "$RC" -eq 1 ] && ok "W10b 트리는 깨끗해도 안 끝난 병합이면 막는다" || ng "W10b rc=$RC"
+LG -C "$W" commit -qm merged
+OUT="$(bash "$SUT" "$W" 2>&1)"; RC=$?
+[ "$RC" -eq 0 ] && ok "W10c 병합을 커밋하면 풀린다" || ng "W10c rc=$RC"
+# W10d 커밋 여러 개 cherry-pick 도중 충돌을 풀어 커밋한 상태 — CHERRY_PICK_HEAD 는 사라지고 sequencer 만 남는다.
+mk_pair "$T/cp"; M="$T/cp/main"; W="$T/cp/wt"
+for n in 1 2 3; do echo "m$n" > "$M/README.md"; LG -C "$M" commit -qam "m$n"; done
+echo w > "$W/README.md"; LG -C "$W" commit -qam w
+LG -C "$W" cherry-pick "$(git -C "$M" rev-parse HEAD~2)" "$(git -C "$M" rev-parse HEAD~1)" "$(git -C "$M" rev-parse HEAD)" >/dev/null 2>&1
+echo r > "$W/README.md"; LG -C "$W" commit -qam r >/dev/null 2>&1
+G="$(git -C "$W" rev-parse --absolute-git-dir)"
+[ -d "$G/sequencer" ] && [ ! -e "$G/CHERRY_PICK_HEAD" ] && [ -z "$(git -C "$W" status --porcelain)" ] || ng "W10d control — 기대한 중간 상태가 아니다"
+OUT="$(bash "$SUT" "$W" 2>&1)"; RC=$?
+[ "$RC" -eq 1 ] && printf '%s' "$OUT" | grep -q "IN-PROGRESS  sequencer" && ok "W10d 남은 커밋이 있는 cherry-pick 이면 막는다" || ng "W10d rc=$RC"
+# W10e 하위 레포에 ignore=all 이 걸려 있어도 그 안의 커밋 안 된 변경을 본다.
+mk_pair "$T/sm"; W="$T/sm/wt"
+git init -q "$W/sub"; echo a > "$W/sub/f"; LG -C "$W/sub" add f; LG -C "$W/sub" commit -qm a
+printf '[submodule "sub"]\n\tpath = sub\n\turl = ./sub\n\tignore = all\n' > "$W/.gitmodules"
+LG -C "$W" add .gitmodules >/dev/null 2>&1; LG -C "$W" add -f sub >/dev/null 2>&1; LG -C "$W" commit -qm sub
+[ "$(git -C "$W" ls-files -s sub | cut -c1-6)" = 160000 ] || ng "W10e control — 하위 레포가 등록 안 됐다"
+OUT="$(bash "$SUT" "$W" 2>&1)"; [ $? -eq 0 ] || ng "W10e control — 깨끗한 하위 레포인데 막았다"
+echo b > "$W/sub/f"
+OUT="$(bash "$SUT" "$W" 2>&1)"; RC=$?
+[ "$RC" -eq 1 ] && ok "W10e ignore=all 하위 레포의 변경도 막는다" || ng "W10e rc=$RC"
 
 # W7c 🟥 A-3 — ignored(«규칙을 일부러 쓴 것») 은 나열하되 막지 않는다. 안 그러면 실제 레포에서 rc=1 이 영구가 되고
 #      «치울 수 없는 게이트» 가 `--force` 를 훈련시킨다(실측: fod 워크트리 `!!` 6줄, FH 본체는 세션마다 늘어난다).
 mk_pair "$T/l"; W="$T/l/wt"; mkdir -p "$W/tracks/_meta" "$W/.claude"
 # 🟥 초판 픽스처는 `.claude/.sentinel_abc` 라는 «지어낸 이름» 이었고, 그게 S-2 를 «옳음» 으로
 #    동결했다 — 이름은 실물에서 뽑는다([[feedback_fixture_shape_from_artifact_not_mental_model]]).
-printf 'tracks/\n.claude/.prior_art_prompted_*\n' > "$W/.gitignore"
+printf 'tracks/\n.claude/.prior_art_prompted_*\n' > "$W/.gitignore"; keep_ignore "$W"
 echo s > "$W/.claude/.prior_art_prompted_abc123"
 OUT="$(bash "$SUT" "$W" 2>&1)"; RC=$?
 if [ "$RC" -eq 0 ] && printf '%s' "$OUT" | grep -q "SKIP  .claude/.prior_art_prompted_abc123"; then
@@ -164,7 +210,7 @@ echo real > "$W/keep_me.md"; OUT="$(bash "$SUT" "$W" 2>&1)"; RC=$?
 
 # W7e 🟥 A-2 — 제외 목록의 «과소차단» 방향이 무음이었다. 이제 SKIP 으로 세고 목록 파일에 남긴다.
 mk_pair "$T/m"; M="$T/m/main"; W="$T/m/wt"; mkdir -p "$W/tracks/_meta" "$W/node_modules/x"
-printf 'tracks/\nnode_modules/\n' > "$W/.gitignore"    # 🟥 ignored 여야 SKIP (B-7: untracked 는 막는다)
+printf 'tracks/\nnode_modules/\n' > "$W/.gitignore"; keep_ignore "$W"    # 🟥 ignored 여야 SKIP (B-7: untracked 는 막는다)
 echo j > "$W/node_modules/x/p.js"
 OUT="$(bash "$SUT" "$W" 2>&1)"; RC=$?
 L="$(ls -t "$M"/tracks/_meta/dispatch/reclaim_wt_*.txt 2>/dev/null | sed -n 1p)"
@@ -187,7 +233,7 @@ fi
 
 # W7g 🟥 S-2 — ignored 인데 «지우면 아픈» 내용물. 1차 수리(«ignored 는 안 막는다»)가 판 구멍이다.
 mk_pair "$T/o"; W="$T/o/wt"; mkdir -p "$W/tracks/_meta" "$W/knowledge/shared" "$W/outputs"
-printf 'tracks/\nknowledge/**/*_paper_draft.md\noutputs/\n' > "$W/.gitignore"
+printf 'tracks/\nknowledge/**/*_paper_draft.md\noutputs/\n' > "$W/.gitignore"; keep_ignore "$W"
 echo draft > "$W/knowledge/shared/fh_paper_draft.md"; echo art > "$W/outputs/act2.png"
 OUT="$(bash "$SUT" "$W" 2>&1)"; RC=$?
 if printf '%s' "$OUT" | grep -q "safe to"; then
@@ -214,7 +260,7 @@ else ng "W7h rc=$RC (기대 10) 또는 PARTIAL 문구 없음"; fi
 
 # W7i 🟥 A-4 — SKIP 이 0 이 아닐 때 초록 문장이 그 사실을 데리고 나가나.
 mk_pair "$T/r"; W="$T/r/wt"; mkdir -p "$W/tracks/_meta" "$W/node_modules"
-printf 'tracks/\nnode_modules/\n' > "$W/.gitignore"; echo j > "$W/node_modules/p.js"
+printf 'tracks/\nnode_modules/\n' > "$W/.gitignore"; keep_ignore "$W"; echo j > "$W/node_modules/p.js"
 OUT="$(bash "$SUT" "$W" 2>&1)"; RC=$?
 [ "$RC" -eq 0 ] && printf '%s' "$OUT" | grep -q "skipped as regenerable/sentinel" \
   && ok "W7i 초록 문장이 «무엇을 건너뛰었는지» 를 데리고 나간다" \
@@ -225,7 +271,7 @@ echo "── W8 3라운드 적대검증 (같은 계열 + 다른 계열 두 팔) 
 
 # W8a 🟥 S-3 — 화이트리스트가 «undo 가 없는» 설정 파일을 통과시켰다(같은 계열 팔).
 mk_pair "$T/s"; W="$T/s/wt"; mkdir -p "$W/tracks/_meta" "$W/.claude"
-printf 'tracks/\n.claude/settings.json*\n.claude/settings.local.json*\n' > "$W/.gitignore"
+printf 'tracks/\n.claude/settings.json*\n.claude/settings.local.json*\n' > "$W/.gitignore"; keep_ignore "$W"
 echo '{"hooks":{}}' > "$W/.claude/settings.json"; echo '{"permissions":{}}' > "$W/.claude/settings.local.json"
 # 🟥 4R 정정: 3R 은 이걸 «차단» 으로 고쳤는데 그게 A-3(영구 rc=1 → --force 훈련) 재발이었다.
 #    실측이 결론을 바꿨다 — 갓 만든 워크트리는 ignored 파일이 **0건**이고, 워크트리의
@@ -240,14 +286,14 @@ elif printf '%s' "$OUT" | grep -q "CONFIG  .claude/settings.local.json" \
 else ng "W8a rc=0 인데 CONFIG 줄이나 «WILL BE DESTROYED» 경고가 없다 — 조용히 사라진다"; fi
 # 컨트롤: `.bak` 은 여전히 통과해야 한다(진짜 재생성물)
 rm -f "$W/.claude/settings.json" "$W/.claude/settings.local.json"
-printf 'tracks/\n.claude/settings*.json.bak\n' > "$W/.gitignore"; echo x > "$W/.claude/settings.json.bak"
+printf 'tracks/\n.claude/settings*.json.bak\n' > "$W/.gitignore"; keep_ignore "$W"; echo x > "$W/.claude/settings.json.bak"
 OUT="$(bash "$SUT" "$W" 2>&1)"; RC=$?
 [ "$RC" -eq 0 ] && ok "W8b 컨트롤: «.bak» 은 통과한다 — 원본만 조인 것이지 통째로 막은 게 아니다" \
                 || ng "W8b «.bak» 까지 막았다 (rc=$RC) — 과차단"
 
 # W8c 🟥 다른 계열 팔의 단독 발견 — 워크트리에만 있는 스크린샷 증거.
 mk_pair "$T/t"; W="$T/t/wt"; mkdir -p "$W/tracks/_meta" "$W/.playwright-mcp"
-printf 'tracks/\n.playwright-mcp/\n' > "$W/.gitignore"; echo shot > "$W/.playwright-mcp/evidence.png"
+printf 'tracks/\n.playwright-mcp/\n' > "$W/.gitignore"; keep_ignore "$W"; echo shot > "$W/.playwright-mcp/evidence.png"
 OUT="$(bash "$SUT" "$W" 2>&1)"; RC=$?
 [ "$RC" -ne 0 ] && printf '%s' "$OUT" | grep -q "evidence.png" \
   && ok "W8c 워크트리 전용 스크린샷 증거를 막는다" \
@@ -307,7 +353,7 @@ echo "── W9 4라운드 (다른 계열, 3R 수리만 겨냥) ──"
 
 # W9a 🟥 컨트롤 — CONFIG 완화가 «차단» 을 통째로 끄지 않았나.
 mk_pair "$T/w"; W="$T/w/wt"; mkdir -p "$W/tracks/_meta" "$W/.claude" "$W/knowledge"
-printf 'tracks/\n.claude/settings.json*\n.claude/settings.local.json*\nknowledge/*_draft.md\n' > "$W/.gitignore"
+printf 'tracks/\n.claude/settings.json*\n.claude/settings.local.json*\nknowledge/*_draft.md\n' > "$W/.gitignore"; keep_ignore "$W"
 echo '{}' > "$W/.claude/settings.local.json"; echo draft > "$W/knowledge/paper_draft.md"
 OUT="$(bash "$SUT" "$W" 2>&1)"; RC=$?
 [ "$RC" -ne 0 ] && printf '%s' "$OUT" | grep -q "paper_draft.md" \
