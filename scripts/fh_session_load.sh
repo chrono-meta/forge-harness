@@ -24,6 +24,42 @@
 # hard-codes no private path). HUB_DIR overrides the hub path. Never commit the registration to
 # the public settings.json — the hook is Mode-D-only.
 
+# ── §Self-bound (2026-12-23) ─────────────────────────────────────────────────
+# A SessionStart hook that overruns its registered timeout is cancelled and its stdout is DISCARDED, so
+# a slow load looks exactly like a load with nothing to say. Measured over 93 local transcripts: this
+# hook was cancelled in 1 of 14 sessions in October, 25 of 48 in November and 23 of 23 in December;
+# nobody noticed, and an overdue audit and a stale session card went unreported meanwhile.
+# So the script bounds itself below the registered timeout: the body runs in its own process group,
+# and when the deadline hits, whatever it printed so far is shown under a first line that says the
+# report was cut and during which part. Deadline = FH_LOAD_DEADLINE seconds (default 15; keep it below
+# the hook's registered timeout). Without perl or a temp dir the body runs unbounded, as before.
+_mk_tmp() {   # FH_LOAD_TMP_ROOTS = test seam
+  local r; for r in ${FH_LOAD_TMP_ROOTS:-"${TMPDIR:-/tmp}" /tmp}; do mktemp -d "$r/fhsl.XXXXXX" 2>/dev/null && return 0; done
+  return 1
+}
+if [ ! -d "${_FH_LOAD_TMP:-}" ] && command -v perl >/dev/null 2>&1 && _FH_LOAD_TMP="$(_mk_tmp)"; then
+  export _FH_LOAD_TMP
+  _dl="${FH_LOAD_DEADLINE:-15}"; case "$_dl" in ''|*[!0-9]*|0) _dl=15 ;; esac
+  # The child keeps its own alarm (it survives exec) in case this parent is killed first.
+  perl -e 'my $t = shift @ARGV; my $p = fork; defined $p or exit 125;
+    if (!$p) { setpgrp(0, 0); alarm($t + 3); exec @ARGV; exit 126 }
+    my $end = sub { my $rc = shift; kill "TERM", -$p; select(undef, undef, undef, 0.3); kill "KILL", -$p; waitpid($p, 0); exit $rc };
+    $SIG{ALRM} = sub { $end->(124) }; $SIG{$_} = sub { $end->(143) } for qw(TERM INT HUP);
+    alarm $t; waitpid($p, 0); exit(($? & 127) ? 128 + ($? & 127) : $? >> 8)' \
+    "$_dl" "${BASH:-bash}" "${BASH_SOURCE[0]}" "$@" > "$_FH_LOAD_TMP/out" <&0 &
+  _pp=$!   # background + wait, so a signal to this shell is acted on at once
+  trap 'kill "$_pp" 2>/dev/null; wait "$_pp" 2>/dev/null; rm -rf "$_FH_LOAD_TMP"; exit 143' TERM INT HUP
+  wait "$_pp"; _rc=$?
+  if [ "$_rc" -ne 0 ]; then
+    if [ "$_rc" -eq 124 ]; then _why="stopped at its ${_dl}s limit"; else _why="ended early (rc=$_rc)"; fi
+    echo "🟥 [FH SessionStart] CUT SHORT — the start-up load $_why during «$(cat "$_FH_LOAD_TMP/stage" 2>/dev/null || echo start)». That part and everything after it is missing below: not computed, not «nothing new»."
+  fi
+  cat "$_FH_LOAD_TMP/out"
+  rm -rf "$_FH_LOAD_TMP"
+  exit 0
+fi
+_stage() { [ -n "${_FH_LOAD_TMP:-}" ] && printf '%s' "$1" > "$_FH_LOAD_TMP/stage"; return 0; }
+
 
 # ── SessionStart source (단일 소스 lib) ─────────────────────────────────────────
 # stdin 페이로드는 **한 번만** 읽을 수 있으므로 맨 앞에서 소비하고 변수로 들고 간다.
@@ -68,6 +104,7 @@ TM="${TM:-tracks-meta}"
 # 그 뒤에 있으면 **그날의 첫 세션**은 아직 안 끌어온 워킹트리를 읽어 오늘 digest 를 못 보고,
 # 이 수정이 없애려던 바로 그 오경보를 그대로 낸다(하루 한 번, 가장 값진 시점에서 실패).
 # cross-family 리뷰 2026-07-30 [HIGH] 지적. 비-Mode-D(공개) 사용자는 BE 가 비어 통째로 건너뛴다.
+_stage "companion fetch"
 PULL_NOTE="(no companion store configured)"
 if [ -d "$BE/.git" ]; then
   export GIT_TERMINAL_PROMPT=0
@@ -135,6 +172,7 @@ fi
 # (codex cross-family review 2026-07-05 [MED]: BSD-first order silently mis-parsed on GNU.)
 _mtime() { stat -c %Y "$1" 2>/dev/null || stat -f %m "$1" 2>/dev/null || echo 0; }
 
+_stage "cadence checks"
 _FD_LOG="$FH/tracks/_meta/logs/frontier_digest_$(date +%Y_%m_%d).log"
 _FD_LOCK="$FH/tracks/_meta/logs/.frontier_digest.lock"
 # 스케줄 전 부재 ≠ 실패: 잡은 launchd 로 09:00 에 돈다(com.forge-harness.frontier-digest.plist).
@@ -341,6 +379,7 @@ fi
 #   · **1인 세션은 차단을 안 만난다** — check 는 «살아있는 peer claim 0» 이면 경고만 낸다
 #   · detached/rebase/bisect 중이면 `claim` 이 스스로 거부한다(rc=2) → 무해
 #   · 실패해도 세션을 막지 않는다(|| true · 출력 억제)
+_stage "branch claim and config snapshot"
 [ -x "$FH/scripts/branch_claim.sh" ] && {
   ( cd "$FH" && bash scripts/branch_claim.sh claim --if-absent session >/dev/null 2>&1 ) || true
   ( cd "$FH" && bash scripts/branch_claim.sh reap                     >/dev/null 2>&1 ) || true
@@ -407,6 +446,7 @@ if ! type fh_resolve_track_root >/dev/null 2>&1 || [ "${FH_TRACK_RESOLVE_API:-}"
     return 1
   }
 fi
+_stage "skills of mapped projects"
 if [ -d "$FH/tracks" ]; then
   _reg=""; _mapped=0; _resolved=0; _ambig=0
   for _t in "$FH"/tracks/*/; do
@@ -512,44 +552,77 @@ CARD_EPOCH=0
 #      2026-09-26): a result written to the hub TODAY and synced is identical too, yet the card has
 #      never seen it — its first commit lands after the card, so ③ keeps it listed.
 # git unavailable / no commit found / dirty → NOT demoted, and the git-unavailable case says so.
+# ③ is asked ONCE for all candidates, not once per file (2026-12-23): with ~100 candidates the two git
+# calls per file took most of a 99 s run (load ~99). «Committed at or before the card» is now «in HEAD,
+# and in no commit dated after the card»; any reachable commit counts, so it can only list MORE.
 # Named residual: content another machine committed before this card was written, pulled later and
 # copied into the hub by sync-from-be, satisfies ①②③ while still unseen here. Narrow (needs the
 # reverse sync to have run) and the note still names the file.
 _MIRROR_BANNER="<!-- MIRROR COPY — synced from the ${HUB_NAME:-forge-harness} hub. Do NOT edit here; the next sync overwrites it. Edit the canonical file under the hub instead. -->"
 MIRROR_GIT_UNAVAIL=""
 command -v git >/dev/null 2>&1 || MIRROR_GIT_UNAVAIL=1
-_is_absorbed_mirror() {   # $1 = companion file, $2 = hub canonical path → 0 only when ①②③ all hold
+_stage "files newer than the session card"
+_W="${_FH_LOAD_TMP:-}"; _W_OWN=""
+[ -d "$_W" ] || { _W="$(_mk_tmp)" && _W_OWN=1; }
+_maybe_absorbed_mirror() {   # $1 = companion file, $2 = hub canonical path → 0 when ① and ② hold
   case "$1" in *.md) ;; *) return 1 ;; esac
   [ -f "$2" ] || return 1
-  [ "$(head -1 "$1" 2>/dev/null)" = "$_MIRROR_BANNER" ] || return 1
-  tail -n +2 "$1" 2>/dev/null | cmp -s - "$2" || return 1
-  [ -z "$MIRROR_GIT_UNAVAIL" ] || return 1
-  local rel="${1#$BE/}" ct st
-  ct="$(git -C "$BE" log -1 --format=%ct -- "$rel" 2>/dev/null)" || return 1
-  case "$ct" in ''|*[!0-9]*) return 1 ;; esac
-  [ "$ct" -le "${CARD_EPOCH:-0}" ] || return 1
-  st="$(git -C "$BE" status --porcelain -- "$rel" 2>/dev/null)" || return 1
-  [ -z "$st" ]
+  local l1=""; IFS= read -r l1 < "$1" 2>/dev/null
+  [ "$l1" = "$_MIRROR_BANNER" ] || return 1
+  tail -n +2 "$1" 2>/dev/null | cmp -s - "$2"
 }
+# stdin = candidate paths; stdout = those for which ③ holds. Any git failure → rc 1 and no output.
+# `diff --name-only HEAD`, not `status --porcelain`: status quotes a name with a space and writes renames
+# as «a -> b», so a modified «sp ace.md» did not match and was demoted (L9b). A name git still quotes
+# (control characters, quotes) matches nothing in HEAD and stays listed. Untracked = not in HEAD.
+_absorbed_in_git() {
+  local g="$_W"
+  cat > "$g/cand"; [ -s "$g/cand" ] || return 0
+  tr '\n' '\0' < "$g/cand" | GIT_LITERAL_PATHSPECS=1 xargs -0 git -C "$BE" -c core.quotePath=false ls-tree -r --name-only HEAD -- > "$g/head" 2>/dev/null || return 1
+  tr '\n' '\0' < "$g/cand" | GIT_LITERAL_PATHSPECS=1 xargs -0 git -C "$BE" -c core.quotePath=false diff --no-renames --name-only HEAD -- > "$g/dirty" 2>/dev/null || return 1
+  git -C "$BE" -c core.quotePath=false log --since-as-filter="@$((${CARD_EPOCH:-0} + 1))" --format= --name-only -c > "$g/after" 2>/dev/null || return 1
+  awk 'FILENAME==ARGV[1]{h[$0]=1;next}
+       FILENAME!=ARGV[4]{bad[$0]=1;next}
+       ($0 in h) && !($0 in bad)' "$g/head" "$g/dirty" "$g/after" "$g/cand"
+}
+if stat -c %Y / >/dev/null 2>&1; then _STAT_O=-c; _STAT_F='%Y %n'; else _STAT_O=-f; _STAT_F='%m %N'; fi
 NEWER=""
 MIRROR_REFRESH=""; MIRROR_REFRESH_N=0
+if [ -d "$_W" ]; then
+: > "$_W/newer"; : > "$_W/maybe"
 for sub in paper-signals handoff "$TM" digests; do
   d="$BE/$sub"
   [ -d "$d" ] || continue
+  # newest first; one stat call per batch, not per file
   while IFS= read -r f; do
     [ -n "$f" ] || continue
-    fe="$(_mtime "$f")"
-    if [ "${fe:-0}" -gt "${CARD_EPOCH:-0}" ]; then
-      if [ "$sub" = "$TM" ] && _is_absorbed_mirror "$f" "$FH/tracks/_meta/${f#$d/}"; then
-        MIRROR_REFRESH="${MIRROR_REFRESH} ${f#$d/}"; MIRROR_REFRESH_N=$((MIRROR_REFRESH_N + 1))
-        continue
-      fi
-      NEWER="${NEWER}  - ${f#$BE/}\n"
-    fi
+    printf '%s\n' "${f#$BE/}" >> "$_W/newer"
+    [ "$sub" = "$TM" ] && _maybe_absorbed_mirror "$f" "$FH/tracks/_meta/${f#$d/}" \
+      && printf '%s\n' "${f#$BE/}" >> "$_W/maybe"
   done <<EOF
-$(find "$d" -type f -name '*.md' -maxdepth 2 2>/dev/null)
+$(find "$d" -maxdepth 2 -type f -name '*.md' -exec stat "$_STAT_O" "$_STAT_F" {} + 2>/dev/null \
+  | awk -v c="${CARD_EPOCH:-0}" '$1+0 > c+0' | sort -rn | cut -d' ' -f2-)
 EOF
 done
+: > "$_W/absorbed"
+if [ -z "$MIRROR_GIT_UNAVAIL" ] && ! _absorbed_in_git < "$_W/maybe" > "$_W/absorbed"; then
+  : > "$_W/absorbed"; MIRROR_GIT_UNAVAIL=1
+fi
+while IFS= read -r f; do
+  MIRROR_REFRESH="${MIRROR_REFRESH} ${f#"$TM"/}"; MIRROR_REFRESH_N=$((MIRROR_REFRESH_N + 1))
+done < "$_W/absorbed"
+# Context is capped at 10,000 characters of hook output, so a folder with more than 12 newer files
+# shows its newest 5 by name and the rest as a count. handoff/ and paper-signals/ are always named in full.
+NEWER="$(awk -v full=12 -v cap=5 'FILENAME==ARGV[1]{skip[$0]=1;next} ($0 in skip){next}
+  {d=$0; sub(/\/[^\/]*$/,"",d); if(!(d in n)) ord[++k]=d; n[d]++
+   L[d]=L[d] "  - " $0 "\n"; if (n[d]<=cap) S[d]=L[d]}
+  END{for(i=1;i<=k;i++){d=ord[i]
+      if (n[d]<=full || d ~ /^(handoff|paper-signals)(\/|$)/) {printf "%s",L[d]; continue}
+      printf "%s",S[d]; printf "  - … and %d more newer file(s) in %s/ (not named here)\n",n[d]-cap,d}}' \
+  "$_W/absorbed" "$_W/newer")"
+else
+  NEWER="  - 🟥 could not be listed: no writable temp dir. Unknown, not «nothing newer»."
+fi
 
 # 3b) Handoff/signal STATUS map — mtime-INDEPENDENT (patched 2026-07-10).
 #     WHY: the NEWER-than-card list (step 3) has a permanent blind spot — a status stamp
@@ -561,24 +634,23 @@ done
 #     local close chain, so the card's ⑤ update is the ONLY reconcile point and it was prose.)
 #     FIX: emit ALL frontmatter status lines from handoff/ + paper-signals/ every session,
 #     regardless of mtime, so the turn-0 agent can mechanically cross-check card carry items.
+#     One awk over all files (was ~6 processes per file). Match on the status VALUE's leading word only —
+#     a substring match false-positives on prose like "Remaining for DONE:" inside a PARTIAL status.
+#     Only that word is printed; the file holds the rest (54 rows took 9k of the 10k output cap).
+_stage "handoff and signal status map"
 STATUS_MAP=""
 for sub in handoff paper-signals; do
   d="$BE/$sub"
   [ -d "$d" ] || continue
-  while IFS= read -r f; do
-    [ -n "$f" ] || continue
-    s="$(head -15 "$f" 2>/dev/null | grep -iE '^ *status:' | head -1 | sed 's/^ *//')"
-    [ -n "$s" ] || continue
-    # Match on the status VALUE's leading word only — a substring match anywhere in the line
-    # false-positives on prose like "Remaining for DONE:" inside a PARTIAL status.
-    v="$(printf '%s' "$s" | sed -E 's/^[Ss][Tt][Aa][Tt][Uu][Ss]: *//')"
-    case "$v" in
-      DONE*|SUPERSEDED*|RESOLVED*|CLOSED*) STATUS_MAP="${STATUS_MAP}  - ${f#$BE/} → ${s}\n" ;;
-    esac
-  done <<EOF
-$(find "$d" -type f -name '*.md' -maxdepth 2 2>/dev/null)
-EOF
+  STATUS_MAP="${STATUS_MAP}$(find "$d" -maxdepth 2 -type f -name '*.md' -exec awk -v be="$BE/" '
+    FNR==1{seen=0}
+    FNR<=15 && !seen && tolower($0) ~ /^ *status:/ {
+      seen=1; v=$0; sub(/^ *[^:]*: */,"",v)
+      if (v ~ /^(DONE|SUPERSEDED|RESOLVED|CLOSED)/) { split(v,w," "); print "  - " substr(FILENAME,length(be)+1) " → " w[1] }
+    }' {} + 2>/dev/null; echo x)"
+  STATUS_MAP="${STATUS_MAP%x}"
 done
+[ -z "$_W_OWN" ] || rm -rf "$_W"
 
 # 4) INDEX.md live pointers (the operator's wiki TOC — read-first per CLAUDE.local.md).
 # Deliberately UNSUFFIXED: this is a single shared companion-store index, not a per-hub write
@@ -589,6 +661,7 @@ if [ -f "$BE/INDEX.md" ]; then
   INDEX_HEAD="$(grep -iE 'live pointer|Live pointers' -A 8 "$BE/INDEX.md" 2>/dev/null | sed -n '1,10p')"
 fi
 
+_stage "freshness block"
 # 5) Emit the freshness block (short + imperative). Only speak if there is something to say.
 {
   # 🟥 NODE NAME rides this line on purpose (2026-08-27, measured N=2). fh_node_check.sh computes
@@ -629,7 +702,7 @@ fi
   fi
   if [ -n "$NEWER" ]; then
     echo "⚠️ NEWER THAN SESSION CARD — READ THESE BEFORE ACTING (card may be stale):"
-    printf "%b" "$NEWER"
+    printf '%s\n' "$NEWER"
   else
     if [ -n "$DIVERGED" ]; then
       echo "   (no companion files newer than the session card — 🟥 but the tree is STALE, so this is"
@@ -643,11 +716,11 @@ fi
     echo "     tracks/_meta copy and committed before the card (sync restamped them):${MIRROR_REFRESH}"
   fi
   if [ -n "$MIRROR_GIT_UNAVAIL" ]; then
-    echo "   ⚠️ git unavailable — mirror-copy demotion is OFF; sync-restamped mirrors are listed above by mtime."
+    echo "   ⚠️ git unavailable — mirror-copy demotion is OFF (no git, or it could not answer); sync-restamped mirrors are listed above by mtime."
   fi
   if [ -n "$STATUS_MAP" ]; then
     echo "── handoff/signal STATUS map (mtime-independent — closed items) ──"
-    printf "%b" "$STATUS_MAP"
+    printf '%s' "$STATUS_MAP"
     echo "→ CROSS-CHECK: any item above that the session card still lists as open/awaiting = stale card line. Fix it in this session's card update (⑤)."
   fi
   if [ -n "$INDEX_HEAD" ]; then
