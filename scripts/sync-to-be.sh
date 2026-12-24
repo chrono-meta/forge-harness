@@ -354,8 +354,11 @@ fi
 LOCKDIR="$BE/.sync.lock.d"
 LOCK_WAIT=0
 while ! mkdir "$LOCKDIR" 2>/dev/null; do
-  # A lock older than 120s did not come from a live run of this script (it finishes in seconds under
-  # normal conditions) — it is a killed process's leftover. Reclaim rather than wait forever.
+  # A lock whose mtime is older than 120s is a killed process's leftover: a live run re-touches its lock
+  # every few seconds (_lock_beat below). Reclaim rather than wait forever. Until 2026-12-24 the age was
+  # measured from the START of the run, on the premise that a run finishes in seconds; with ~930,000
+  # files under tracks/ a run takes 30+ minutes, so a second run stole a live lock and committed the store
+  # between the first run's strip and re-stamp (769 mirror files without their banner, one emptied).
   if [ -d "$LOCKDIR" ]; then
     # `date -r` failing (non-BSD date, or the dir vanishing between the -d test and this call) must
     # NOT read as "epoch 0" — that would make age ~55 years and every lock look stale, disarming the
@@ -381,6 +384,36 @@ while ! mkdir "$LOCKDIR" 2>/dev/null; do
   [ "$LOCK_WAIT" -le 15 ] || { log "companion store busy (another hub is syncing) — next run will retry"; exit 0; }
   sleep 1
 done
+# Heartbeat: keep the lock's mtime fresh while THIS process is alive. The signal is the mtime, not a pid
+# file, because the other hub's sync shares this lock dir and only reads its age — it needs no change.
+# The loop ends by itself when the run is gone (kill -9 included), so a dead run's lock still ages out.
+# stdio goes to /dev/null: a hook that waits for this script's output must not wait for the loop's sleep.
+# `touch -c` never creates: a lock that is gone stays gone.
+# The run is identified by pid AND start time, so a reused pid does not keep a dead run's lock fresh (codex R1);
+# where `ps -o lstart=` is unavailable only the pid is compared. TERM ends the loop together with its sleep.
+# Named residuals: (1) a run frozen for >120s (machine sleep, SIGSTOP) can lose its lock before the next beat;
+# (2) kill -9 on this shell alone leaves its current rsync running while the lock ages out; (3) a sync script
+# sharing this lock WITHOUT a heartbeat still looks dead to this one after 120s; (4) two waiters that read the
+# same dead lock at the same instant: the slower `mv` can take the faster one's new lock. 2-4 are older than this.
+_LOCK_BEAT_PID=""
+_lock_started() { ps -o lstart= -p "$$" 2>/dev/null || true; }
+_LOCK_STARTED="$(_lock_started)"
+_LOCK_BEAT_S="${FH_SYNC_LOCK_BEAT:-20}"
+case "$_LOCK_BEAT_S" in ''|*[!0-9]*|0*|???*) _LOCK_BEAT_S=20 ;; esac   # 1-99; anything else would beat too rarely or not at all
+_lock_beat() {
+  set +e   # a failed touch must not end the loop while the run goes on
+  local _sl="" _now
+  trap '[ -z "$_sl" ] || kill "$_sl" 2>/dev/null; exit 0' TERM
+  while kill -0 "$$" 2>/dev/null; do
+    case "$(ps -o stat= -p "$$" 2>/dev/null)" in *Z*) break ;; esac   # killed but not yet reaped by its parent: kill -0 still succeeds (codex R3)
+    _now="$(_lock_started)"
+    [ -z "$_now" ] || [ -z "$_LOCK_STARTED" ] || [ "$_now" = "$_LOCK_STARTED" ] || break   # no baseline (ps failed at the start) = pid only
+    touch -c "$LOCKDIR" 2>/dev/null
+    sleep "$_LOCK_BEAT_S" & _sl=$!
+    wait "$_sl"
+  done
+}
+
 # EXIT alone does not fire on an uncaught SIGTERM/HUP (bash kills the process outright) — and this
 # script IS killed mid-run by its own Stop-hook throttle window on occasion (see maybe_push's rebase
 # cleanup below, which exists for exactly that). Catch the common terminating signals too so a killed
@@ -421,12 +454,15 @@ _on_exit() {
     fi
     _BARE_DST=""
   fi
+  if [ -n "$_LOCK_BEAT_PID" ]; then kill "$_LOCK_BEAT_PID" 2>/dev/null; wait "$_LOCK_BEAT_PID" 2>/dev/null; fi
   rmdir "$LOCKDIR" 2>/dev/null || true
 }
 trap '_on_exit' EXIT
 trap 'exit 129' HUP
 trap 'exit 130' INT
 trap 'exit 143' TERM
+_lock_beat </dev/null >/dev/null 2>&1 &
+_LOCK_BEAT_PID=$!
 
 # CC stores per-project memory under ~/.claude/projects/<encoded-abs-path>/memory.
 # The encoding maps path separators (/ \ :) → '-', so it differs per OS, and git-bash's
