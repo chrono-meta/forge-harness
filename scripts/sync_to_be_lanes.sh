@@ -1146,9 +1146,10 @@ grep -q 'reclaimed a stale sync lock' "$ENV_DIR/o4" && [ "$rc4" = "0" ] && [ -s 
 : > "$HOLD"; : > "$ENV_DIR/r5"
 ( RUN_LOG="$ENV_DIR/r5" FH_SYNC_LOCK_BEAT=1 HOME="$ENV_DIR/home" HUB_DIR="$HUB" BE_DIR="$BEX" FH_MACHINE_ID=lanea FH_BE_TRACKS_FILE="$ENV_DIR/tracks.list" PATH="$STUBK:$PATH" bash "$LKSCRIPT" >/dev/null 2>&1 & exec sleep 120 ) & lkz=$!
 for _ in $(seq 1 300); do [ -s "$ENV_DIR/r5" ] && break; sleep 0.1; done
-lk5="$(ps -axo pid=,ppid=,command= | awk -v p="$lkz" '$2 == p {print $1; exit}')"
+lk5="$(ps -axo pid=,ppid=,command= | awk -v p="$lkz" '$2 == p && !n++ {print $1}')"
 kill -9 "$lk5" 2>/dev/null; rm -f "$HOLD"; sleep 1
-ps -axo ppid=,stat= | awk -v p="$lkz" '$1 == p && $2 ~ /Z/ {f=1} END {exit !f}'; chk $? "CONTROL: the killed run is an unreaped zombie"
+lkz_n="$(ps -axo ppid=,stat= | awk -v p="$lkz" '$1 == p && $2 ~ /Z/ {n++} END {print n+0}')"
+[ "$lkz_n" -gt 0 ]; chk $? "CONTROL: the killed run is an unreaped zombie"
 sleep 2; _lk_age_lock; sleep 3
 lk_age=$(( $(date +%s) - $(stat -c %Y "$BEX/.sync.lock.d" 2>/dev/null || stat -f %m "$BEX/.sync.lock.d") ))
 [ "$lk_age" -gt 120 ]; chk $? "a zombie owner does not keep its lock fresh (${lk_age}s)"
