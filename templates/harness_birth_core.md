@@ -71,11 +71,25 @@ applies to it the same way. The overall verdict comes from a small fixed set (e.
 verdict** in real use — it says "findings only — not calibrated yet" instead. The calibration run
 itself is the one place a provisional overall verdict is written, so it can be compared.
 
+**When the job makes something, the result and the notes about it are two places** (when the job is
+a review, the findings are the result and stay in it). The file the person asked for holds only
+what its reader should get: the content that was asked for, in the shape of the person's own
+earlier result when there is one. Findings, the overall word or the "not calibrated yet" line,
+calculations and lists of what was left out go in the reply, or in a separate notes file that the
+reply names. The exception is a value the reader needs that is missing or disputed: put a short
+mark in its place in the result (e.g. `확인 필요`) and the reason in the notes. That is for a value the
+sources do not give, or give two of. When the person's own rules do give a value and something
+about it only looks odd, the value stays in the result and the doubt goes in the reply. Never drop
+the gap or fill it silently to make the result look clean. If the person asks for the working in
+the file, put it there.
+
 ## Done when (check before reporting the harness as built)
 - [ ] all five parts are in the files (not only described in the reply)
 - [ ] `calibration/` holds the two inputs and `expected.md` with each expectation's source, and a
       first run is recorded in `calibration/runs/` — or the CLAUDE.md says `UNCALIBRATED` and why
 - [ ] the reply says plainly whether the harness is calibrated or not
 - [ ] the new harness carries §4's rule for a requested change (same file, copy kept) with its limits
+- [ ] if the harness makes something, it carries §5's rule that keeps notes out of the result file,
+      with its two exceptions (the short mark for a gap; working the person asked for)
 - [ ] if `.claude/` cannot be written (headless runs need a human for it), the rules live in a root
       folder and CLAUDE.md imports them — no pointer to a file that does not exist
