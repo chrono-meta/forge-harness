@@ -1103,6 +1103,68 @@ grep -q "became 'feature' during this run" "$ENV_DIR/out"; chk $? "the refusal s
 [ "$(git -C "$BEX" rev-list --count --all)" = "$before" ]; chk $? "no commit on any branch of the store"
 [ "$(git -C "$ORIG" rev-list --count --all)" = "$obefore" ]; chk $? "nothing pushed to the remote"
 
+echo "── L-LOCK a live run keeps its lock however long it takes; a dead run's lock is still reclaimed (2026-12-24: a 153s-old LIVE lock was stolen) ──"
+# Run 1 is held inside a stubbed rsync (until the lane releases it; 5 min is only the bound for a broken lane). Its lock is then aged by 10 minutes, which is what a long run looks
+# like to an age-only check. Run 2 must wait and leave. rsync calls are logged per run, so «run 2 wrote
+# nothing» is read from run 2's own log.
+new_env llock
+# This run's own copy: helpers are found by command line, and another lane run on this machine must not be counted.
+mkdir -p "$ENV_DIR/scripts"; cp -R "$(dirname "$SCRIPT")/." "$ENV_DIR/scripts/"; LKSCRIPT="$ENV_DIR/scripts/sync-to-be.sh"
+: > "$ENV_DIR/tracks.list"; mkdir -p "$HUB/tracks/t1"; printf 'x\n' > "$HUB/tracks/t1/f.md"; echo t1 >> "$ENV_DIR/tracks.list"
+STUBK="$ENV_DIR/stubbin"; mkdir -p "$STUBK"; HOLD="$ENV_DIR/hold"; : > "$HOLD"
+REALRSYNC="$(command -v rsync || echo /usr/bin/rsync)"
+printf '#!/bin/sh\necho x >> "$RUN_LOG"\ni=0; while [ -e "%s" ] && [ $i -lt 1500 ]; do i=$((i+1)); sleep 0.2; done\nexec "%s" "$@"\n' "$HOLD" "$REALRSYNC" > "$STUBK/rsync"; chmod +x "$STUBK/rsync"
+_lk_run(){ RUN_LOG="$1" FH_SYNC_LOCK_BEAT=1 HOME="$ENV_DIR/home" HUB_DIR="$HUB" BE_DIR="$BEX" FH_MACHINE_ID=lanea FH_BE_TRACKS_FILE="$ENV_DIR/tracks.list" PATH="$STUBK:$PATH" bash "$LKSCRIPT"; }
+# processes running this very script (the heartbeat has the same command line), polled for up to 5s
+_lk_left(){ local n i; for i in $(seq 1 50); do n="$(ps -axo command= > "$ENV_DIR/ps.txt" 2>/dev/null && [ -s "$ENV_DIR/ps.txt" ] || { echo "ps-failed"; exit; }; awk -v s="bash $LKSCRIPT" '$0 == s || index($0, s " ") == 1 {n++} END {print n+0}' "$ENV_DIR/ps.txt")"; [ "$n" = "0" ] && break; sleep 0.1; done; echo "$n"; }
+_lk_age_lock(){ touch -t "$(date -v-10M +%Y%m%d%H%M 2>/dev/null || date -d '10 minutes ago' +%Y%m%d%H%M)" "$BEX/.sync.lock.d"; }
+: > "$ENV_DIR/r1"; : > "$ENV_DIR/r2"
+_lk_run "$ENV_DIR/r1" >"$ENV_DIR/o1" 2>&1 & lk1=$!
+for _ in $(seq 1 300); do [ -s "$ENV_DIR/r1" ] && break; sleep 0.1; done
+[ -s "$ENV_DIR/r1" ] && [ -d "$BEX/.sync.lock.d" ]; chk $? "CONTROL: run 1 is inside its transfer and holds the lock"
+_lk_age_lock; sleep 3
+_lk_run "$ENV_DIR/r2" >"$ENV_DIR/o2" 2>&1; rc2=$?
+! grep -q 'reclaimed a stale sync lock' "$ENV_DIR/o2"; chk $? "run 2 did not take the live lock"
+grep -q 'companion store busy' "$ENV_DIR/o2" && [ "$rc2" = "0" ] && [ ! -s "$ENV_DIR/r2" ]; chk $? "run 2 waited, transferred nothing and left rc=0 (rc=$rc2, transfers=$(wc -l < "$ENV_DIR/r2" | tr -d ' '))"
+[ -d "$BEX/.sync.lock.d" ]; chk $? "run 1 still holds the lock after run 2 left"
+rm -f "$HOLD"; wait "$lk1"; rc1=$?
+[ "$rc1" = "0" ] && [ -f "$BEX/tracks/t1/f.md" ] && [ ! -d "$BEX/.sync.lock.d" ]; chk $? "run 1 finished its copy and released the lock (rc=$rc1)"
+[ "$(_lk_left)" = "0" ]; chk $? "no helper process is left after a finished run"
+# Dead owner: kill -9 leaves the lock behind and no trap runs. The beat must stop by itself, or the lock would live forever.
+: > "$HOLD"; : > "$ENV_DIR/r3"
+RUN_LOG="$ENV_DIR/r3" FH_SYNC_LOCK_BEAT=1 HOME="$ENV_DIR/home" HUB_DIR="$HUB" BE_DIR="$BEX" FH_MACHINE_ID=lanea FH_BE_TRACKS_FILE="$ENV_DIR/tracks.list" PATH="$STUBK:$PATH" bash "$LKSCRIPT" >/dev/null 2>&1 & lk3=$!
+for _ in $(seq 1 300); do [ -s "$ENV_DIR/r3" ] && break; sleep 0.1; done
+kill -9 "$lk3" 2>/dev/null; wait "$lk3" 2>/dev/null; rm -f "$HOLD"
+[ -d "$BEX/.sync.lock.d" ]; chk $? "CONTROL: the killed run left its lock behind"
+sleep 3; _lk_age_lock; sleep 3
+lk_age=$(( $(date +%s) - $(stat -c %Y "$BEX/.sync.lock.d" 2>/dev/null || stat -f %m "$BEX/.sync.lock.d") ))
+[ "$lk_age" -gt 120 ]; chk $? "the killed run's heartbeat stopped: the lock keeps ageing (${lk_age}s)"
+[ "$(_lk_left)" = "0" ]; chk $? "no helper process is left after kill -9"
+: > "$ENV_DIR/r4"; _lk_run "$ENV_DIR/r4" >"$ENV_DIR/o4" 2>&1; rc4=$?
+grep -q 'reclaimed a stale sync lock' "$ENV_DIR/o4" && [ "$rc4" = "0" ] && [ -s "$ENV_DIR/r4" ]; chk $? "the next run reclaims the dead lock and syncs (rc=$rc4)"
+# Killed but never reaped: the parent turns into a `sleep` that waits for nobody, so the owner stays a zombie and kill -0 keeps succeeding.
+: > "$HOLD"; : > "$ENV_DIR/r5"
+( RUN_LOG="$ENV_DIR/r5" FH_SYNC_LOCK_BEAT=1 HOME="$ENV_DIR/home" HUB_DIR="$HUB" BE_DIR="$BEX" FH_MACHINE_ID=lanea FH_BE_TRACKS_FILE="$ENV_DIR/tracks.list" PATH="$STUBK:$PATH" bash "$LKSCRIPT" >/dev/null 2>&1 & exec sleep 120 ) & lkz=$!
+for _ in $(seq 1 300); do [ -s "$ENV_DIR/r5" ] && break; sleep 0.1; done
+lk5="$(ps -axo pid=,ppid=,command= | awk -v p="$lkz" '$2 == p && !n++ {print $1}')"
+kill -9 "$lk5" 2>/dev/null; rm -f "$HOLD"; sleep 1
+lkz_n="$(ps -axo ppid=,stat= | awk -v p="$lkz" '$1 == p && $2 ~ /Z/ {n++} END {print n+0}')"
+[ "$lkz_n" -gt 0 ]; chk $? "CONTROL: the killed run is an unreaped zombie"
+sleep 2; _lk_age_lock; sleep 3
+lk_age=$(( $(date +%s) - $(stat -c %Y "$BEX/.sync.lock.d" 2>/dev/null || stat -f %m "$BEX/.sync.lock.d") ))
+[ "$lk_age" -gt 120 ]; chk $? "a zombie owner does not keep its lock fresh (${lk_age}s)"
+kill "$lkz" 2>/dev/null; wait "$lkz" 2>/dev/null
+# `ps` fails once, when the run records its own start time: the heartbeat must go on by pid instead of ending at the first comparison.
+STUBP="$ENV_DIR/stubps"; mkdir -p "$STUBP"; REALPS="$(command -v ps)"
+printf '#!/bin/sh\ncase "$*" in *lstart*) [ -e "%s/once" ] || { : > "%s/once"; exit 1; } ;; esac\nexec "%s" "$@"\n' "$STUBP" "$STUBP" "$REALPS" > "$STUBP/ps"; chmod +x "$STUBP/ps"
+rm -rf "$BEX/.sync.lock.d"; : > "$HOLD"; : > "$ENV_DIR/r6"
+PATH="$STUBP:$PATH" _lk_run "$ENV_DIR/r6" >/dev/null 2>&1 & lk6=$!
+for _ in $(seq 1 300); do [ -s "$ENV_DIR/r6" ] && break; sleep 0.1; done
+sleep 2; _lk_age_lock; sleep 3
+lk_age=$(( $(date +%s) - $(stat -c %Y "$BEX/.sync.lock.d" 2>/dev/null || stat -f %m "$BEX/.sync.lock.d") ))
+[ -e "$STUBP/once" ] && [ "$lk_age" -lt 120 ]; chk $? "a run whose start time could not be read still keeps its lock fresh (${lk_age}s)"
+rm -f "$HOLD"; wait "$lk6" 2>/dev/null
+
 if [ "$UNM" -gt 0 ]; then echo "════ lanes: $PASS passed · $FAIL failed · $UNM unmeasured (위 ⚪ 줄이 이름을 댄다) ════"
 else echo "════ lanes: $PASS passed · $FAIL failed ════"; fi
 [ "$FAIL" -eq 0 ]
