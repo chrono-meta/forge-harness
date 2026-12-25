@@ -6122,4 +6122,4 @@
   session: selfdev-2026-12-24
   agent: general-purpose (sonnet) ×2
   purpose: "independence — AQ-20261222-4: 1 context-free soul restatement (both RESTATABLE) + 1 blind review of the self_evolution_routine.md step-4 diff against dated #102 excerpts: 6 findings, 3 fixed, 3 rejected against the issue text and SKILL.md"
-  dispatch: foreground, no tools used, diff and excerpts in the prompt only; cross-family not run (codex absent, agy guard refused: no company-repo roots configured in the clean clone)
+  dispatch: "foreground, no tools used, diff and excerpts in the prompt only; cross-family not run (codex absent, agy guard refused: no company-repo roots configured in the clean clone)"
