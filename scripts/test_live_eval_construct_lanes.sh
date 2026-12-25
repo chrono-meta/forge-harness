@@ -63,7 +63,28 @@ keys = ("id", "input", "control_input", "polarity", "expect_re", "control_input_
 strip = lambda es: [{k: e.get(k) for k in keys} for e in es]
 lane("K5 record only — with and without the declarations, the selection and every scoring field are identical", strip(r["selected"]) == strip(rb["selected"]) and [e["id"] for e in r["excluded"]] == [e["id"] for e in rb["excluded"]])
 lane("K7 the nightly report itself carries the section (not only the helper)", "## Construct validity (record only" in L.render_report_md(r, None, "2026-11-06"))
-# K6 is the only lane that reads the HUB's real corpus. 🟥 `.claude/regression/probes.md` is
+# K7b/K8 seal lanes (2026-12-25): a sealed probe's live entry must equal a sealed entry file, field for field, and that
+# file must still carry the hash the seal recorded. Before this, nothing compared them: a sealed pattern could be edited
+# in probes_live.yaml and every lane stayed green. Any version whose entry-file
+# hash is in the seal is accepted and named: a rollback is legal, not silent. v1 and v2 of G-ROUTE-01 recorded no such hash.
+import hashlib
+def sealed_as(entry, regdir):
+    seal = os.path.join(regdir, entry["id"] + ".seal")
+    for n, want in _re.findall(r"(?m)^v(\d+)_entry_file_sha256 ([0-9a-f]{64})$", open(seal, encoding="utf-8").read()):
+        f = os.path.join(regdir, "%s_v%s.entry.yaml" % (entry["id"], n))
+        if os.path.exists(f) and hashlib.sha256(open(f, "rb").read()).hexdigest() == want and L.parse_probes_live(f) == [entry]:
+            return "v" + n
+    return None
+sd = W + "/seal"; os.mkdir(sd)
+ef = sd + "/G-A-01_v1.entry.yaml"
+open(ef, "w").write('  - id: G-A-01\n    expect_re: "x"\n')
+open(sd + "/G-A-01.seal", "w").write("v1_entry_file_sha256 %s\n" % hashlib.sha256(open(ef, "rb").read()).hexdigest())
+s_ok = sealed_as({"id": "G-A-01", "expect_re": "x"}, sd)
+s_live = sealed_as({"id": "G-A-01", "expect_re": "x|y"}, sd)
+open(ef, "w").write('  - id: G-A-01\n    expect_re: "x|y"\n')
+s_both = sealed_as({"id": "G-A-01", "expect_re": "x|y"}, sd)
+lane("K7b seal check: equal → named · live entry edited → refused · live entry and entry file edited together → refused", (s_ok, s_live, s_both) == ("v1", None, None))
+# K6 and K8 are the only lanes that read the HUB's real corpus. 🟥 `.claude/regression/probes.md` is
 # deliberately not shipped — `probe_scope_check.sh`, which reads the same file, is ACCEPTED_ABSENT
 # for exactly that reason, and selfcheck refuses a tree that carries the probe set without its
 # checker ("probe set present but the scope checker is missing"). So in a git-less consumer tree
@@ -75,13 +96,16 @@ real_md   = sys.argv[1] + "/../.claude/regression/probes.md"
 real_live = sys.argv[1] + "/../.claude/regression/probes_live.yaml"
 missing = [os.path.basename(f) for f in (real_md, real_live) if not os.path.exists(f)]
 if missing:
-    unmeas += 1
-    print("  ⬜ K6 the hub's real probe corpus is not in this tree (%s absent) — lane NOT RUN; nothing is claimed about probe_live_eval_lib.py, and this is NOT a pass" % ", ".join(missing))
+    unmeas += 2
+    print("  ⬜ K6 · K8 the hub's real probe corpus is not in this tree (%s absent) — lanes NOT RUN; nothing is claimed about probe_live_eval_lib.py, and this is NOT a pass" % ", ".join(missing))
 else:
     real = L.build_selection(L.parse_probes_md(real_md), L.parse_probes_live(real_live))
     und = [e["id"] for e in real["selected"] if e.get("construct") == "UNDECLARED"]
     lane("K6 the real probes_live.yaml declares every selected probe (%d selected, undeclared=%s)" % (len(real["selected"]), und or 0), len(real["selected"]) > 0 and not und)
-print("live-eval construct lanes: %d passed · %d failed%s" % (7 - fails - unmeas, fails, (" · %d unmeasured" % unmeas) if unmeas else ""))
+    reg = os.path.dirname(real_live)
+    got = [(e["id"], sealed_as(e, reg)) for e in L.parse_probes_live(real_live) if os.path.exists(os.path.join(reg, e["id"] + ".seal"))]
+    lane("K8 every live entry that has a seal equals a sealed entry file (%s)" % " · ".join("%s=%s" % g for g in got), len(got) > 0 and all(v for _, v in got))  # >0: no seal found = nothing compared
+print("live-eval construct lanes: %d passed · %d failed%s" % (9 - fails - unmeas, fails, (" · %d unmeasured" % unmeas) if unmeas else ""))
 if fails:
     sys.exit(1)
 if unmeas:
