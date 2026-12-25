@@ -62,3 +62,8 @@ Friends-on-Desk-*.zip
 # 🟥 residual: a new file written under tracks/_meta/p3_contract_ab/ will no longer reach the store — move a record
 # you want mirrored to another folder. Any other directory named p3_contract_ab/ is skipped too — measured 16 others, all inside logs/ (already excluded) or inside this folder itself.
 p3_contract_ab/
+
+# 2026-12-25 (operator): the records of one session stay on this machine — utterance log, its state files and
+# compaction seals all carry the session id in their names. Measured before adding: 6 files, all of that session.
+# 🟥 residual: name-level only. A record of another session that quotes this one still travels.
+*e00dbf84-*
