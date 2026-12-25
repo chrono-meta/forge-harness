@@ -184,8 +184,12 @@ phantom — the human merger was the only catch).
    - Model: **opus (required — see §4 floor note; a Sonnet weekly run cannot pass the commit gate)**
    - Prompt: paste **§7 Weekly prompt**
    - **Before saving**: replace every `{ISSUE}` in the prompt with the actual issue number from step 1.
-4. **Network policy**: default "Trusted" allows HN/arxiv/web search. No change needed unless you add
-   walled sources.
+4. **Network policy**: expect WebSearch to be the leg that works. The daily comments on the
+   standing issue (#102) record direct HN Algolia and arxiv export API fetches refused with 403,
+   proxy/egress or DNS blocks from 2026-06-27 on (for example the 2026-07-04 and 2026-12-16 comments);
+   those runs fell back to WebSearch (frontier-digest `SKILL.md §External Environment Adaptation`).
+   The cause of the blocks, and whether a custom allowlist for those hosts would let direct fetches
+   through, have not been measured here.
 5. **Connectors**: keep the GitHub connector; remove others to reduce surface.
 
 ## 6. Auto-bootstrap (optional)
