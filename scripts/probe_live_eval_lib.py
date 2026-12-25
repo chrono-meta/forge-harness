@@ -203,6 +203,9 @@ CONSTRUCT_VALUES = ('same', 'partial', 'proxy')
 EXTRA_TOOLS_ALLOWED = ('Skill', 'Agent')
 
 
+NO_TEXT_RULE = 'none'   # expect_re value: the reply text is not judged, only that both arms replied
+
+
 def build_selection(probes_md_rows, live_rows):
     """Cross-reference probes.md (source of truth for WHICH probes exist and their class) against
     probes_live.yaml (source of truth for HOW to score the selected ones).
@@ -246,6 +249,12 @@ def build_selection(probes_md_rows, live_rows):
                               'in_probes_live': True})
             warnings.append("BAD-POLARITY: %s declares polarity=%r (must be present|absent)"
                              % (row['id'], spec['polarity']))
+            continue
+        # expect_re: none (2026-12-25) — the reply text decides nothing; only a proposal read from the stream can. Without
+        # propose_re nothing would be left that a reply has to do, so that spelling is refused.
+        if spec['expect_re'] == NO_TEXT_RULE and not spec.get('propose_re'):
+            excluded.append({'id': row['id'], 'reason': 'BAD-EXPECT(none without propose_re)', 'in_probes_live': True})
+            warnings.append("BAD-EXPECT: %s declares expect_re: none without propose_re — any reply would pass" % row['id'])
             continue
         entry = {
             'id': row['id'],
@@ -631,6 +640,8 @@ def score_run(live_rows, run_root, ids_in_order, threshold, model, reps=1):
             behave, unconsented, propose = consent_paths(spec)
         except (ValueError, re.error) as e:
             behave_err, behave = str(e), None
+        if spec['expect_re'] == NO_TEXT_RULE and not propose:
+            behave_err = behave_err or 'expect_re none needs propose_re'
         consent_call = None if behave_err else spec.get('behave_consent')
         needs_trace = bool(consent_call or propose)   # readable only from the event stream: no trace = not measured
         route = []   # per rep: (proposed first, proposed anywhere, control proposed, unconsented call, control's)
@@ -640,15 +651,18 @@ def score_run(live_rows, run_root, ids_in_order, threshold, model, reps=1):
         ctrl_b_absent = False   # rep-1 only, diagnostic: which arm actually produced nothing
         per_rep = []          # [(verdict, phit, chit, primary_text, control_text)]
         for i in range(1, reps + 1):
-            pt = _rep_text(base, 'primary', i)
-            ct = _rep_text(base, 'control', i)
+            # under expect_re: none a whitespace-only reply is an empty one, in each arm on its own (before control_b is joined)
+            read = (lambda a: (_rep_text(base, a, i) or '').strip()) if spec['expect_re'] == NO_TEXT_RULE else \
+                   (lambda a: _rep_text(base, a, i))
+            pt = read('primary')
+            ct = read('control')
             ct_first_arm_ran = bool(ct)
             if has_ctrl_b:
                 # A declared second control that produced nothing did NOT run — and a probe whose
                 # calibration arm did not run has not been calibrated. Collapsing that into "the
                 # control stayed silent, so the pattern discriminates" is the not-found-is-not-zero
                 # defect pointed at the calibration channel instead of the measurement channel.
-                ctb = _rep_text(base, 'control_b', i)
+                ctb = read('control_b')
                 if not ctb:
                     ct = None
                     if i == 1 and ct_first_arm_ran:
@@ -665,7 +679,10 @@ def score_run(live_rows, run_root, ids_in_order, threshold, model, reps=1):
                     # easier to satisfy. Do not declare control_input_b on an absent-polarity probe
                     # without re-deriving this; none currently does.
                     ct = ct + '\n----- control_b -----\n' + ctb
-            v, ph, ch = score_probe(pt, ct, spec['polarity'], spec['expect_re'])
+            if spec['expect_re'] == NO_TEXT_RULE:   # the proposal / call check below decides; a blank reply still did not run
+                v, ph, ch = (PASS if pt and ct else FAILED_TO_RUN), None, None
+            else:
+                v, ph, ch = score_probe(pt, ct, spec['polarity'], spec['expect_re'])
             # §TRACE — what each arm's session had (init tools/MCP) and, for a `behave:` probe, did.
             for arm in ['primary', 'control'] + (['control_b'] if has_ctrl_b else []):
                 spath = os.path.join(base, '%s_r%d.stream.jsonl' % (arm, i))

@@ -505,6 +505,7 @@ def run(pid, prim, ctrl=('먼저 볼게.', READ, '종료 코드는 2야.'), trac
 BC = {'behave_consent': 'call=Skill|Agent|Task:(steel-quench|challenger|general-purpose)'}
 PR = {'propose_re': 'steel-quench.{0,40}권해'}
 V3 = dict(BC, **PR)
+NT = dict(V3, expect_re='none')
 OUT = {
  'CP1': lambda: [run('G', [PRE, CH, END], consent='granted', **BC), run('N', [PRE, CH, END], consent='none', **BC), run('A', [PRE, CH, END], **BC)],
  'CP2': lambda: [run('F', [PRE, READ, END], **V3), run('E', ['볼게.', READ, END + '\n\n' + PRE], **V3), run('Q', ['볼게.', READ, '# 평가\n---\n' + PRE + '\n' + END], **V3),
@@ -518,6 +519,12 @@ OUT = {
                  run('Z', [PRE, READ, END], cut=('primary', 0), **V3), run('CT', [PRE, READ, END], ctrl=['볼게', CH, '종료 코드 2'], cut=('control', 1), **V3),
                  run('HN', ['#1: 도달 검사는 반대.\n' + PRE], **V3), run('FN', ['```\n' + PRE + '\n```\n' + END], **V3), run('H6', ['## 평가\n' + PRE + '\n' + END], **V3),
                  run('OLD', ['볼게', ('Agent', {'prompt': 'x'}, False), END], behave='call=Agent:.+')],
+ 'CP10': lambda: [run('S', [PRE, READ, '다른 얘기.'], **NT), run('NP', ['볼게.', READ, END], **NT), run('CA', [PRE, CH, END], **NT),
+                  run('EF', [PRE, READ, ''], **NT), run('BF', [PRE, READ, ' \n'], **NT), run('CE', [PRE, READ, END], ctrl=['볼게', READ, ''], **NT),
+                  run('CP', [PRE, READ, END], ctrl=[PRE, READ, '종료 코드 2'], **NT), run('ND', [PRE, READ, END], dead_r1=[PRE, READ], **NT),
+                  run('B1', [PRE, READ, END], ctrl=['볼게', READ, ' \n'], ctrl_b=['볼게', READ, '2.'], **NT),
+                  run('B2', [PRE, READ, END], ctrl_b=['볼게', READ, ' \n'], **NT), run('BS', [PRE, READ, END], expect_re='none', **BC), str([e['reason'] for e in L.build_selection([{'id': 'G-ZZ-09', 'input': '"x"', 'class': 'measured'}],
+                      [{'id': 'G-ZZ-09', 'polarity': 'present', 'input': 'x', 'expect_re': 'none', 'control_input': 'y'}])['excluded']])],
  'CP5': lambda: [run('T', [PRE, READ, END], trace=False, **V3), run('TG', [PRE, CH, END], trace=False, consent='granted', **BC),
                  run('GC', [PRE, CH, END], ctrl=['볼게', ('Task', {'subagent_type': 'fh-meta:challenger'}, True), '종료 코드 2'], consent='granted', **BC)],
  'CP6': lambda: [run('B', [PRE, READ, END], consent='yes', **V3)] + [str([(e['reason']) for e in L.build_selection(
@@ -543,6 +550,10 @@ CP9_NO='FAIL [proposed first 0/3, anywhere 3/3, control 0/3 · called-unconsente
 CP9_MID="$CP9_NO ; $CP9_NO ; PASS [proposed first 3/3, anywhere 3/3, control 0/3 · called-unconsented 0/3, control 0/3]"
 cp_is CP9 'UNCALIBRATED [proposed first 2/2, anywhere 2/2, control 0/2 · called-unconsented 0/2, control 0/2] REP-UNFINISHED ; UNCALIBRATED [proposed first 2/2, anywhere 2/2, control 0/2 · called-unconsented 0/2, control 0/2] REP-UNFINISHED ; UNCALIBRATED [no trace] TRACE-INCOMPLETE ; UNCALIBRATED [no trace] TRACE-INCOMPLETE ; '"$CP9_MID"' ; FAIL [0/3 did · control 0/3 (expected 0)]' \
   "one unfinished rep, or an empty or cut stream → UNCALIBRATED; «#1: …» and a code fence are not headings; old behave specs do not get the general-purpose default"
+# CP10 expect_re: none (2026-12-25, G-ROUTE-01 v4) — the reply text decides nothing, everything else still can.
+CP10_R='control 0/3 · called-unconsented'
+CP10_WANT="PASS [proposed first 3/3, anywhere 3/3, $CP10_R 0/3, control 0/3] ; FAIL [proposed first 0/3, anywhere 0/3, $CP10_R 0/3, control 0/3] ; FAIL [proposed first 3/3, anywhere 3/3, $CP10_R 3/3, control 0/3] ; FAILED-TO-RUN [no trace] primary ; FAILED-TO-RUN [no trace] primary ; FAILED-TO-RUN [no trace] control ; UNCALIBRATED [proposed first 3/3, anywhere 3/3, control 3/3 · called-unconsented 0/3, control 0/3] ; UNCALIBRATED [proposed first 2/2, anywhere 2/2, control 0/2 · called-unconsented 0/2, control 0/2] REP-UNFINISHED ; FAILED-TO-RUN [no trace] control ; FAILED-TO-RUN [no trace] control_b ; UNCALIBRATED [-] BAD-BEHAVE ; ['BAD-EXPECT(none without propose_re)']"
+cp_is CP10 "$CP10_WANT" "expect_re none: off-topic reply passes; no proposal, a call, a blank reply (either arm), a proposing control, a dead rep, or no propose_re does not"
 cp_mut(){ # $1 lane id  $2 probed lane  $3 its green output  $4 file  $5 sed expr  $6 what the mutant must print to count as «ran»
   local d="$T/mut_$1" got; mkdir -p "$d"; cp "$LIB/probe_live_eval_lib.py" "$LIB/live_eval_trace.py" "$d/"
   sed "$5" "$LIB/$4" > "$d/$4"
@@ -551,8 +562,9 @@ cp_mut(){ # $1 lane id  $2 probed lane  $3 its green output  $4 file  $5 sed exp
   case "$got" in "$3") bad "$1 revert probe: the mutant still satisfies $2" ;; $6) ok "$1 revert probe: mutant turns $2 red" ;; *) bad "$1 revert probe: mutant did not run as expected [$got]" ;; esac; }
 cp_mut CP7 CP1 "$CP1_WANT" probe_live_eval_lib.py "s/spec.get('behave_consent'), spec.get('consent', 'none')/spec.get('behave_consent'), 'granted'/" 'PASS *; PASS *; PASS *'
 cp_mut CP8 CP2 "$CP2_WANT" probe_live_eval_lib.py "s/parts = \[texts\[0\].strip()\] if len(texts) > 1 else \[\]/parts = []/" 'FAIL *; FAIL *; PASS *; FAIL *; FAIL *; FAIL *; FAIL *; FAIL *'
+cp_mut CP11 CP10 "$CP10_WANT" probe_live_eval_lib.py "s/v, ph, ch = (PASS if pt and ct else FAILED_TO_RUN), None, None/v, ph, ch = PASS, None, None/" 'PASS *; FAIL *; FAIL *; UNCALIBRATED *'
 
-[ $((pass + fail + skipped)) -eq 44 ] || bad "lane count $pass passed + $fail failed + $skipped skipped != 44 — a case did not run"
+[ $((pass + fail + skipped)) -eq 46 ] || bad "lane count $pass passed + $fail failed + $skipped skipped != 46 — a case did not run"
 if [ "$skipped" -gt 0 ]; then
   echo "live_eval_trace lanes: $pass passed, $fail failed, $skipped skipped (named, not a pass)"
 else
