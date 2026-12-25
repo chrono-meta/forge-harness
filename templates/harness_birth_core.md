@@ -22,13 +22,22 @@ and what or who would settle it — the newest file does not settle it by itself
 - **Inputs and answers live apart.** `calibration/inputs/` holds one small, realistic good example
   and one bad example (the bad one carries the domain's typical defects), named neutrally
   (`sample_a`, `sample_b`). `calibration/expected.md` holds the verdict each must get, why, and
-  **where that expectation comes from**: the user's own stated criteria, a cited domain standard,
-  or an example the user confirmed. An expectation the builder made up alone is
-  `unconfirmed` — it does not calibrate anything until the user confirms it.
+  **where that expectation comes from**: the user's own stated criteria (quote the line it follows
+  from), a cited domain standard, or an example the user confirmed. It is `confirmed` only
+  when that line or standard settles the verdict by itself (then it needs no second yes) or the user
+  confirmed that verdict. A cutoff or reading the builder added is made up, even next to a citation.
+  An expectation the builder made up alone is `unconfirmed` — it does not calibrate anything until
+  the user confirms it.
+- **Look for a finished past result of the user's own first.** It is the good example only when
+  their written criteria settle its verdict as above. Being finished, or being reproduced by rules
+  drawn from it, does not make it an answer key: it may be wrong.
+- **Do not hold the build for that confirmation.** Hand the harness over ready to use, say once, in
+  one line, what is still unconfirmed, and do not ask again when the user does not know.
 - **The check**: review each input as a normal task **without opening `expected.md`**, write the
   result to `calibration/runs/<date>.md`, then compare with `expected.md` and note match / mismatch.
   Run it once right after the harness is built, again after the rules change, and before trusting
-  the harness on a new kind of input. A mismatch means fix the rules, not the expected answer.
+  the harness on a new kind of input. A mismatch with a confirmed answer means fix the rules, not the
+  answer. An unconfirmed answer is no reason by itself to change a rule — note the disagreement.
 - `calibration/verdict_log.md` — one line per finding in real use: accepted / rejected / unclear by
   the author. When the same kind of finding keeps being rejected, revisit that rule.
 - Until the **current** rules have been run on a confirmed pair and matched, the top of the
@@ -39,8 +48,16 @@ and what or who would settle it — the newest file does not settle it by itself
 List the actions in this domain that cannot be taken back (publish, send, share, post, delete,
 overwriting the only copy). The harness takes one only on the human's **explicit go-ahead for that
 concrete action**. A condition the harness itself would have to judge ("publish it if it looks
-fine") is not a go-ahead — report the findings and ask. Edits the user asks for are fine; keep the
-original recoverable (a copy or version) and say where it is.
+fine") is not a go-ahead — report the findings and ask.
+
+**When the person asks for a specific change to a working result file, or corrects a value in it,
+that is the go-ahead for that change in that file.** Keep the old version as a copy, make the change
+in the same file, and say where the copy is. Do not write the change to a second file and ask
+whether to replace the first: the person opens the first one and it is still wrong. A remark that
+only doubts something ("this number looks off") is not such a request: check it, report, ask. The
+go-ahead covers no source record, no other file, and nothing that was already sent or made public,
+or would be sent, published or deleted by the change; those still need their own. Write this next to
+the list in the new harness, or the list will be read as forbidding the change.
 
 ## 5. Typed verdict
 Every finding: severity (e.g. blocking / should-fix / optional) and confidence, quoting the source
@@ -54,10 +71,25 @@ applies to it the same way. The overall verdict comes from a small fixed set (e.
 verdict** in real use — it says "findings only — not calibrated yet" instead. The calibration run
 itself is the one place a provisional overall verdict is written, so it can be compared.
 
+**When the job makes something, the result and the notes about it are two places** (when the job is
+a review, the findings are the result and stay in it). The file the person asked for holds only
+what its reader should get: the content that was asked for, in the shape of the person's own
+earlier result when there is one. Findings, the overall word or the "not calibrated yet" line,
+calculations and lists of what was left out go in the reply, or in a separate notes file that the
+reply names. The exception is a value the reader needs that is missing or disputed: put a short
+mark in its place in the result (e.g. `확인 필요`) and the reason in the notes. That is for a value the
+sources do not give, or give two of. When the person's own rules do give a value and something
+about it only looks odd, the value stays in the result and the doubt goes in the reply. Never drop
+the gap or fill it silently to make the result look clean. If the person asks for the working in
+the file, put it there.
+
 ## Done when (check before reporting the harness as built)
 - [ ] all five parts are in the files (not only described in the reply)
 - [ ] `calibration/` holds the two inputs and `expected.md` with each expectation's source, and a
       first run is recorded in `calibration/runs/` — or the CLAUDE.md says `UNCALIBRATED` and why
 - [ ] the reply says plainly whether the harness is calibrated or not
+- [ ] the new harness carries §4's rule for a requested change (same file, copy kept) with its limits
+- [ ] if the harness makes something, it carries §5's rule that keeps notes out of the result file,
+      with its two exceptions (the short mark for a gap; working the person asked for)
 - [ ] if `.claude/` cannot be written (headless runs need a human for it), the rules live in a root
       folder and CLAUDE.md imports them — no pointer to a file that does not exist
