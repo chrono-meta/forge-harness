@@ -326,6 +326,54 @@ else
   _fail "SHIP-2 CONTROL could not run (mktemp failed) — reported as a gap, not a pass"
 fi
 
+# LIST — the list the user is shown before the hook question must cover what the merge block writes.
+# Source of these lanes: review finding «the Y/N names only SessionStart hooks, the code registers every
+# snippet» (2026-12-25). Parity is measured against the merge block's own output, not a hand list.
+echo
+echo "── LIST: the pre-consent hook list matches what gets registered ──"
+LISTPY="$TMPROOT/list.py"
+awk '/^python3 - "\$FH_DIR" <<.LIST.$/{f=1;next} f&&/^LIST$/{exit} f' "$WIZ" > "$LISTPY"
+LN=$(wc -l < "$LISTPY" | tr -d ' ')
+if [ "$LN" -lt 10 ]; then
+  _fail "LS-0 could not extract the listing block (got $LN lines) — NOT a pass"
+else
+  _pass "LS-0 listing block extracted ($LN lines)"
+  LH="$TMPROOT/listhub"; mkdir -p "$LH/templates" "$LH/.claude"
+  cp "$ROOT"/templates/settings.*.snippet.json "$LH/templates/"
+  python3 "$LISTPY" "$LH" > "$TMPROOT/list.out" 2>&1; _rc "LS-1 listing runs on the shipped snippets" "$?" 0
+  [ ! -e "$LH/.claude/settings.json" ] && _pass "LS-2 listing wrote no settings.json" || _fail "LS-2 listing wrote settings.json"
+  python3 "$MERGE" "$LH" > "$TMPROOT/listmerge.out" 2>&1; _rc "LS-3 merge runs on the same hub" "$?" 0
+  LSMISS=$(python3 - "$LH/.claude/settings.json" "$TMPROOT/list.out" <<'CHK'
+import json, re, sys
+d = json.load(open(sys.argv[1])); out = open(sys.argv[2], encoding="utf-8").read()
+written = []
+for ev, groups in d["hooks"].items():
+    for g in groups:
+        for h in g["hooks"]:
+            for n in sorted(set(re.findall(r'scripts/([A-Za-z0-9_\-]+\.sh)', h["command"]))):
+                written.append("%s · matcher: %s · scripts/%s" % (ev, g.get("matcher") or "(all)", n))
+missing = [w for w in written if w not in out]
+m = re.search(r"Total: (\d+) hooks", out)
+if not written or missing or not m or int(m.group(1)) != len(written):
+    print("written=%d listed=%s missing=%s" % (len(written), m.group(1) if m else None, missing))
+CHK
+)
+  _eq "LS-4 every registered hook is in the list, same count" "${LSMISS:-none}" "none"
+  grep -q '(no note in the snippet)' "$TMPROOT/list.out" \
+    && _fail "LS-5 a shipped hook has no _summary line" || _pass "LS-5 every shipped hook has a _summary line"
+  printf '%s\n' '{"project_settings_json":{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"bash scripts/zz_added_probe.sh"}]}]}}}' \
+    > "$LH/templates/settings.ZzAdded.snippet.json"
+  python3 "$LISTPY" "$LH" > "$TMPROOT/list2.out" 2>&1
+  grep -q 'Stop · matcher: (all) · scripts/zz_added_probe.sh' "$TMPROOT/list2.out" \
+    && _pass "LS-6 a snippet added to templates/ appears in the list" || _fail "LS-6 added snippet missing from the list"
+  # half-bad snippet: the merge block would still register the good event, so the list must refuse
+  printf '%s\n' '{"project_settings_json":{"hooks":{"Stop":"bad","SessionStart":[{"hooks":[{"type":"command","command":"bash scripts/zz_half.sh"}]}]}}}' \
+    > "$LH/templates/settings.ZzAdded.snippet.json"
+  python3 "$LISTPY" "$LH" >/dev/null 2>&1; _rc "LS-8 a partly bad snippet → listing exits non-zero" "$?" 1
+  mkdir -p "$TMPROOT/emptyhub/templates"
+  python3 "$LISTPY" "$TMPROOT/emptyhub" >/dev/null 2>&1; _rc "LS-7 no snippets → listing exits non-zero" "$?" 1
+fi
+
 echo
 echo "──────────────────────────────────────────────"
 if [ "$FAILED" -ne 0 ]; then

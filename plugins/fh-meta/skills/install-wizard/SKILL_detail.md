@@ -444,7 +444,7 @@ install-wizard — Diagnosis Results ({score}/100)
       Then manually update with actual values for org name, Jira URL, environment status, etc.
       Effect: Each skill references common environment context → eliminate individual setting duplication
   [9] Install phantom-gate — AI output hallucination detection (Python + AI-output projects only, if MISS)
-      Run: pip install git+https://github.com/chrono-meta/phantom-gate.git
+      Run: pip install git+https://github.com/chrono-meta/phantom-gate.git@39f99f1b41377f6e52cd8ff9006d37222e75369e
       Usage: phantom-gate scan output.txt / phantom-gate scan . --project
       Detectors: M1 (phantom claims) · M2 (self-reference loops) · M3 (unvalidated external-dep claims) · M4 (temporal) · M5 (cross-file version mismatch)
       Skip condition: non-Python project OR no AI-generated output in pipeline
@@ -536,6 +536,50 @@ Output preview before execution:
 
 ---
 
+## §Step4-Hook-List
+
+Run this and **show its output to the user in chat, unshortened**, before asking the hook question in
+`§Step4-Baseline-Bash`. It reads the same `templates/settings.*.snippet.json` glob the registration reads,
+and writes nothing. If it exits non-zero, show the message and do not ask or register.
+
+```bash
+python3 - "$FH_DIR" <<'LIST'
+import json, os, sys, glob, re
+hub = sys.argv[1]
+rows, bad = [], []
+for snip in sorted(glob.glob(os.path.join(hub, "templates", "settings.*.snippet.json"))):
+    try:
+        blob = json.load(open(snip, encoding="utf-8"))
+        notes = blob.get("_summary")
+        notes = notes if isinstance(notes, dict) else {}
+        for event, groups in blob["project_settings_json"]["hooks"].items():
+            found = []
+            for g in groups:
+                for h in g["hooks"]:
+                    cmd = h.get("command", "")
+                    names = sorted(set(re.findall(r'scripts/([A-Za-z0-9_\-]+\.sh)', cmd)))
+                    found.append((event, g.get("matcher") or "(all)", names, cmd))
+            if not any(f[2] for f in found):
+                raise ValueError("no FH script in %s" % event)
+            rows += [(f, notes) for f in found]
+    except Exception as e:
+        bad.append("%s (%s)" % (os.path.basename(snip), e))
+# A partly unreadable snippet can still be partly registered by the merge block, so a list that is
+# missing anything is not a list to ask about.
+if bad or not rows:
+    print("The hook list is incomplete under %s/templates — do not ask, do not register." % hub, *bad, sep="\n  ")
+    raise SystemExit(1)
+print("Hooks that will be registered in %s:" % os.path.join(hub, ".claude", "settings.json"))
+for i, ((event, matcher, names, cmd), notes) in enumerate(rows, 1):
+    print("%2d. %s · matcher: %s · %s" % (i, event, matcher, ", ".join("scripts/" + n for n in names) or cmd))
+    for n in names:
+        print("      %s" % notes.get(n, "(no note in the snippet)"))
+print("Total: %d hooks." % len(rows))
+LIST
+```
+
+---
+
 ## §Step4-Baseline-Bash
 
 ```bash
@@ -588,20 +632,19 @@ fi
 # ⚠️ Y/N GATE (added 2026-08-10 — decline-integrity sim finding D): this block WRITES to
 # .claude/settings.json, so it gets the same explicit in-chat gate as the 4-axis block below —
 # it was the only settings-writing step without one (structural asymmetry, and a violation of this
-# skill's own Per-item-approval principle). Ask BEFORE running the python:
-#   "Register the SessionStart hooks (floor check · env-delta · companion load) into
-#    .claude/settings.json? (Y/N)
-#    [only when templates/settings.CartridgeLoader.snippet.json exists — a hub checkout, not the npm
-#    package:] This also registers the cartridge loader. It injects nothing until you write
-#    .claude/cartridges.enabled yourself (example: templates/cartridges.enabled.example) — it
-#    loads only admitted snapshots you list.
-#    On N: you get no turn-0 mechanical signal — floor gaps, env changes and companion freshness
-#    fall back to session prose, and some of FH's intended features will not run as designed.
+# skill's own Per-item-approval principle). Ask BEFORE running the python below, in this order:
+#   first run §Step4-Hook-List and show the user its whole output, then ask:
+#   "Register ALL the hooks listed above into $FH_DIR/.claude/settings.json? They then run by
+#    themselves in Claude Code sessions opened in that folder, and some of them can block a tool
+#    call (marked BLOCK above). This answer covers the whole list. (Y/N)
+#    On N: none of them is registered — no session-start floor check, no guard on destructive
+#    commands or outbound pull requests, no compaction pointers; some of FH's intended features
+#    will not run as designed.
 #    The decline is recorded and a one-line per-session reminder will note the state
 #    (re-run /install-wizard to change it; mute deliberately via
 #    ~/.cc_sentinels/{project}_wizard_reminder_muted)."
 # On N: echo "sessionstart_hooks" >> "$HOME/.cc_sentinels/{project}_wizard_declined" and SKIP the
-# python below entirely. "Must not be skipped" in the earlier wording meant the wizard must not
+# python below entirely, and the two fh_node_check.sh verification runs after it (that script fetches). "Must not be skipped" in the earlier wording meant the wizard must not
 # FORGET this step — it never licensed skipping the user's consent.
 # NPM-INSTALL PRECONDITION: this block reads the snippet from disk, so both it and
 # scripts/fh_node_check.sh must be in package.json `files[]`. They are (added 2026-07-30 after

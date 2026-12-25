@@ -25,6 +25,9 @@
     "is a reversible surface, and a gate that fires in the user's way is a gate that gets switched off.",
     "The script always exits 0 for the same reason a non-zero hook exit discards its own stdout."
   ],
+  "_summary": {
+      "compaction_probe.sh": "before compaction, saves copies of your recent messages and the changed-file list under tracks/_meta/compaction/, and re-adds pointers once on the next prompt"
+  },
   "project_settings_json": {
     "hooks": {
       "PreCompact": [

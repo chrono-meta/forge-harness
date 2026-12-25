@@ -83,7 +83,10 @@ git checkout -b harvest/"$FIELD_PROJECT"-"$YYYYMMDD"
 # - Update .claude/rules/
 # - Update templates/
 
-git add -A
+# Stage only the files of the patterns the user approved — never -A, never `.`.
+APPROVED_FILES=(path/to/approved1.md path/to/approved2.md)
+git add -- "${APPROVED_FILES[@]}"
+git diff --cached --name-only    # must equal the approved list; anything else is unstaged first
 git commit -m "harvest($FIELD_PROJECT): $PATTERN_SUMMARY — $FIELD_COMMIT_HASH absorbed"
 git push origin harvest/"$FIELD_PROJECT"-"$YYYYMMDD"
 

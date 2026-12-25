@@ -247,19 +247,19 @@ After executing approved items, offer the automatic maintenance structure — **
 Y/N, none is folded into an unconditional batch** (decline-integrity sim 2026-08-10: the earlier
 "batch" wording had the zshrc hook and the SessionStart registration running without a gate, which
 contradicted this skill's own Per-item-approval principle): zshrc hook (idempotent, **preview the
-exact block, then Y/N**) + SessionStart floor-check hook registration (**Y/N — it writes to
-`.claude/settings.json`**) + sentinel initialization (per-project) + weekly-audit cadence (no cron —
+exact block, then Y/N**) + hook registration (**Y/N — it writes every shipped hook snippet to
+`.claude/settings.json`; print the list with `SKILL_detail.md §Step4-Hook-List` first and ask about that list**) + sentinel initialization (per-project) + weekly-audit cadence (no cron —
 zshrc hook + session-start detection are the durable mechanisms).
 
 **Every N is recorded, not just skipped**: append the item key to
 `~/.cc_sentinels/{project}_wizard_declined`. A declined item means the corresponding intended FH
-feature does not run (declined zshrc = no shell-side audit nag · declined SessionStart hooks = no
-turn-0 floor/env-delta/companion signal — those fall back to session prose, which is
-salience-dependent). State this at decline time in one line.
+feature does not run (declined zshrc = no shell-side audit nag · declined hooks = no
+session-start floor check, no command guards, no compaction pointers — what remains is session prose,
+which is salience-dependent). State this at decline time in one line.
 
 **4-axis pre-commit gate (behavioral — OPT-IN, double-confirm)**: Mode D / FH-self-development only. It gates commits **in the user's FH clone** and is **never installed into field projects** (FH-internal infra — see `auto_project_mapping.md §6`). Not auto-run: a separate explicit Y/N, never folded into the baseline-setup batch.
 
-> **Detail**: See `SKILL_detail.md §Step4-Baseline-Bash` — zshrc hook block, 4-axis gate install commands with scope statement, sentinel init — read when executing Step 4.
+> **Detail**: See `SKILL_detail.md §Step4-Hook-List` (print before the hook question) · `§Step4-Baseline-Bash` — zshrc hook block, 4-axis gate install commands with scope statement, sentinel init — read when executing Step 4.
 
 ### Step 5. Completion Report + Contribution Guidance
 

@@ -283,7 +283,7 @@ command -v agy              &>/dev/null && TEAMS+=("agy")
 command -v gemini           &>/dev/null && [ -n "$(echo ping | tb 20 gemini 2>/dev/null)" ] && TEAMS+=("gemini")
 command -v gh               &>/dev/null && gh copilot --version &>/dev/null 2>&1 && TEAMS+=("gh-copilot")
 command -v ollama           &>/dev/null && TEAMS+=("ollama")
-npx @openai/codex --version &>/dev/null 2>&1 && TEAMS+=("codex")
+command -v codex            &>/dev/null && TEAMS+=("codex")
 
 echo "Teams formed: ${#TEAMS[@]} external + 1 Claude-native (T0)"
 echo "External: ${TEAMS[*]:-none → cross-session fallback}"
@@ -297,7 +297,7 @@ Default team-persona assignments:
 | **T1 Gemini** | `gemini` pipe | devil · beginner · alternatives (challenger U1 lens) |
 | **T2 Copilot** | `gh copilot suggest` | devil · expert |
 | **T3 Ollama** | `ollama run {model}` | devil |
-| **T4 Codex** | `npx @openai/codex exec` | devil · edge-case-hunter |
+| **T4 Codex** | `codex exec` | devil · edge-case-hunter |
 
 > **사이드카 대기는 기계로 한다** — `scripts/sidecar_wait.sh` 경유가 필수 형식이고, 타입 verdict
 > (`COMPLETE`/`TIMEOUT`/`EMPTY`/`HARNESS-ERROR`)만 읽는다. `HARNESS-ERROR` = CLI 가 모델을 거절했다(아무것도 검토 안 됨). **`EMPTY` 만이 "사이드카가 아무 말 안 했다"** 이다.
@@ -349,10 +349,10 @@ fi
 
 # ── T4: Codex ─────────────────────────────────────────────
 if [[ " ${TEAMS[*]} " =~ " codex " ]]; then
-  C_DEVIL=$(npx @openai/codex exec \
+  C_DEVIL=$(codex exec \
     "[Devil] Find 3 critical structural flaws. Format: [issue · location · severity S/A/B]
 $ARTIFACT_TAIL" 2>/dev/null) &
-  C_EDGE=$(npx @openai/codex exec \
+  C_EDGE=$(codex exec \
     "[Edge-case-hunter] Find 3 edge cases the Done When criteria does NOT cover. Format: [issue · location · severity]
 $ARTIFACT_TAIL" 2>/dev/null) &
   wait

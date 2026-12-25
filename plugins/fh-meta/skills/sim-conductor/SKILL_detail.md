@@ -173,7 +173,7 @@ Run multi-team? (a) Full panel  (b) Claude sub-agents only  (c) Skip to Area B
 | T1 Gemini | `gemini` pipe | beginner · main-player · challenger | `echo PROMPT \| gemini` |
 | T2 Copilot | `gh copilot suggest` | challenger · expert | `gh copilot suggest -t shell` |
 | T3 Ollama | `ollama run` | challenger | `ollama run llama3 PROMPT` |
-| T4 Codex | `npx @openai/codex exec` | challenger · edge-case-hunter | `echo PROMPT \| npx @openai/codex exec -` (no `-m`: `gpt-5` returns HTTP 400 as of 2026-11-16) |
+| T4 Codex | `codex exec` | challenger · edge-case-hunter | `echo PROMPT \| codex exec -` (no `-m`: `gpt-5` returns HTTP 400 as of 2026-11-16) |
 
 > **사이드카 대기는 기계로 한다** — `scripts/sidecar_wait.sh` 경유가 필수 형식이고, 타입 verdict
 > (`COMPLETE`/`TIMEOUT`/`EMPTY`/`HARNESS-ERROR`)만 읽는다. `HARNESS-ERROR` = CLI 가 모델을 거절했다(아무것도 검토 안 됨). **`EMPTY` 만이 "사이드카가 아무 말 안 했다"** 이다.
@@ -195,7 +195,7 @@ command -v agy      &>/dev/null && AVAILABLE_CLIS="$AVAILABLE_CLIS agy"
 command -v gemini   &>/dev/null && [ -n "$(echo ping | tb 20 gemini 2>/dev/null)" ] && AVAILABLE_CLIS="$AVAILABLE_CLIS gemini"
 command -v gh       &>/dev/null && gh copilot --version &>/dev/null && AVAILABLE_CLIS="$AVAILABLE_CLIS copilot"
 command -v ollama   &>/dev/null && AVAILABLE_CLIS="$AVAILABLE_CLIS ollama"
-command -v npx      &>/dev/null && npx @openai/codex --version &>/dev/null 2>&1 && AVAILABLE_CLIS="$AVAILABLE_CLIS codex"
+command -v codex    &>/dev/null && AVAILABLE_CLIS="$AVAILABLE_CLIS codex"
 echo "Available: ${AVAILABLE_CLIS:-none}"
 ```
 
@@ -334,6 +334,8 @@ cross_model_coverage: [external | cross-session | NONE]   # NONE on risk≥mediu
 
 ## §PR-Bash — PR Creation Scripts
 
+Run the commit lines only after the yes that SKILL.md Step 4 asks for (or an earlier request for commits).
+
 ```bash
 cd "$HARNESS_ROOT"
 BRANCH="fix/sim-$(date +%Y%m%d)-m-tier"
@@ -348,8 +350,8 @@ FILES=(path/to/edited1.md path/to/edited2.md)
 git add -- "${FILES[@]}"
 git diff --cached --name-only    # confirm the staged set IS the intended set before committing
 git commit -m "fix(sim-conductor): resolve M-tier findings from simulation YYYY-MM-DD"
+# Push and PR creation require an explicit user request — skip the next line without one.
 git push -u origin "$BRANCH"
-# PR creation requires explicit user request per CLAUDE.md PR principle
 ```
 
 > **Never `git add -p` here — this skill runs to completion unattended.** `-p` is interactive: with

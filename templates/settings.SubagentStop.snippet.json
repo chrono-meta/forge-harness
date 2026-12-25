@@ -26,6 +26,9 @@
     "SILENTLY — the lane that caught it (SHIP-1) exists because a skipped snippet looks identical",
     "to an absent one."
   ],
+  "_summary": {
+      "checklist_unblocked_hook.sh": "when a subagent finishes, points out checklist rows whose blocker is now done"
+  },
   "project_settings_json": {
     "hooks": {
       "SubagentStop": [
