@@ -14,6 +14,9 @@
     "Merge, do not overwrite: preserve any SessionStart entries the user already has; replace only",
     "the FH ones, keyed by script name."
   ],
+  "_summary": {
+      "fh_node_check.sh": "checks the FH setup basics on this machine; runs git fetch on this clone and writes a state file (fast-forwards it only if you recorded that consent)"
+  },
   "project_settings_json": {
     "hooks": {
       "SessionStart": [

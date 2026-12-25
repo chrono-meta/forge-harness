@@ -1,6 +1,6 @@
 ---
 name: sim-conductor
-description: Autonomously runs external user reaction simulations, internal audits, ideation scans, artifact validation, and quality reviews. Profiles the target artifact first, then derives task-appropriate personas, dispatches them as parallel agents, classifies findings into M/S/R tiers, and completes the pipeline through to commit automatically.
+description: Autonomously runs external user reaction simulations, internal audits, ideation scans, artifact validation, and quality reviews. Profiles the target artifact first, then derives task-appropriate personas, dispatches them as parallel agents, classifies findings into M/S/R tiers, prepares fixes, and asks once before committing them.
 user-invocable: true
 allowed-tools: ["Read", "Write", "Bash", "Grep", "Glob", "Agent"]
 model-note: session-inherit — Sonnet base is first-class (sonnet_floor_doctrine.md); depth-critical judged steps route to dispatch (opus agent / cross-family sidecar, consent-gated), never a substrate requirement
@@ -8,7 +8,7 @@ model-note: session-inherit — Sonnet base is first-class (sonnet_floor_doctrin
 
 # sim-conductor — Meta-Simulation Automation Orchestrator
 
-> Profiles target → derives personas → dispatches parallel agents → M/S/R triage → commit.
+> Profiles target → derives personas → dispatches parallel agents → M/S/R triage → fix → ask → commit.
 > Personas are sourced installed-first → **filled from the persona-container schema** (7 slots as of 2026-07-18 — stance added, not an
 > ad-hoc directive) → external install. Scale: 3 to 16, extensible to a crowd behind the
 > marginal-coverage stop (§Scale).
@@ -190,7 +190,7 @@ same honest scope as #1: the artifact makes the claim **auditable**, not cryptog
 a fabricated excerpt remains the operator's + weekly-audit's residual by design. On rung 3 (`NONE`) for a
 risk≥medium target:
 - the report flags `⚠️ cross-model coverage: NONE — homogeneous same-session panel; verdict provisional`, **and**
-- **Step 4 auto-commit privilege is withdrawn** (see Step 4): M-tier fixes may be *prepared* but the
+- **Step 4 commit is held back** (see Step 4): M-tier fixes may be *prepared* but the
   commit waits for the operator's explicit go. Auto-committing a structurally self-blind verdict is
   exactly what the exploit targeted — so that single privilege is what degrades, not the simulation.
 
@@ -464,17 +464,21 @@ File: `$REPORT_DIR/sim_YYYY_MM_DD_area_[X].md`
 
 ## Step 4 — PR or Direct Commit
 
-1+ M-tier → fix immediately → commit. PR creation requires explicit user request.
-0 M-tier → commit report only + report S/R backlog.
+1+ M-tier → prepare the fixes. 0 M-tier → write the report and the S/R backlog.
 
-**Cross-model gate on auto-commit (risk≥medium)** — when Step 0.6 recorded `cross_model_coverage: NONE`
-on a risk≥medium target, the auto-commit privilege is **withdrawn**: prepare the M-tier fixes and write
+**Ask once before committing — every risk level.** Show the files changed (fixes and report) and ask one
+question: *"Commit these N files in your repo? (Y/N)"*. No yes → leave them uncommitted. The question is
+skipped only when the user already asked for commits in this conversation. Push and PR creation require
+an explicit user request.
+
+**Cross-model gate on commit (risk≥medium)** — when Step 0.6 recorded `cross_model_coverage: NONE`
+on a risk≥medium target, an earlier request for commits no longer covers this one: prepare the M-tier fixes and write
 the report, but do **not** self-commit — surface *"cross-model coverage NONE on a risk≥medium target;
 the verdict is from a homogeneous same-session panel. Commit the fixes, or add a cross-context read
-first?"* and wait for the operator's go. `external`/`cross-session` coverage, or risk_level=low, commits
-as normal. (This withdraws one privilege, not the run — the report and fixes still exist.)
+first?"* and wait for the operator's go. `external`/`cross-session` coverage, or risk_level=low,
+follows the ask-once rule above. (This holds back the commit, not the run — the report and fixes still exist.)
 
-> **Detail**: See `SKILL_detail.md §PR-Bash` — branch creation bash, commit + push, gh pr create template — read when creating a PR.
+> **Detail**: See `SKILL_detail.md §PR-Bash` — branch creation bash, commit, push, gh pr create template — read when committing or creating a PR.
 
 ---
 
@@ -510,7 +514,7 @@ Convergence within an AI-AI loop is **provisional**. Elevated to final only afte
 |---|---|
 | Area A S-tier | User reviews + says "convergence approved" |
 | Area B convergence | AI-AI loop is provisional → elevated after user confirmation |
-| M-tier auto-fix | Commit after fix (no PR gate); PR requires explicit user request |
+| M-tier fix | Ask once before commit (Step 4); PR requires explicit user request |
 | Three-Doctor Loop end | User reviews convergence and decides next action |
 
 ---
@@ -520,13 +524,13 @@ Convergence within an AI-AI loop is **provisional**. Elevated to final only afte
 | Condition | Verdict |
 |---|---|
 | `sim-conductor [Area X] complete` format output | ✅ Simulation complete |
-| 1+ M-tier → fixed + committed (or "none") | ✅ Prescription complete |
+| 1+ M-tier → fixed, then committed on the user's yes or left uncommitted and said so (or "none") | ✅ Prescription complete |
 | Report `tracks/_meta/sim_YYYY_MM_DD_*.md` saved | ✅ Persistence complete |
-| 0 M-tier → report committed + S/R backlog reported | ✅ Health check complete |
-| risk≥medium → `cross_model_coverage` recorded in report (external/cross-session/NONE) | ✅ Coverage gate ran *(check class: measured — the recorded value reflects the dispatch path that ran, not a self-grade; pair: NONE withdraws auto-commit per Step 4)* |
+| 0 M-tier → report written (committed only on the user's yes) + S/R backlog reported | ✅ Health check complete |
+| risk≥medium → `cross_model_coverage` recorded in report (external/cross-session/NONE) | ✅ Coverage gate ran *(check class: measured — the recorded value reflects the dispatch path that ran, not a self-grade; pair: NONE holds back the commit per Step 4)* |
 | Synthesizer emitted the zero-coverage map (every profile standpoint marked covered/ZERO) | ✅ Blind-spot surface reported *(check class: mechanical — a checklist over the profile, not a judgment)* |
 
-Verdicts: PASS · CONDITIONAL_PASS (S/R only, or Area B cadence skip) · FAIL (M-tier unresolved) · ESCALATE (persona conflict requiring human judgment, **or** `cross_model_coverage: NONE` on risk≥medium → auto-commit withdrawn pending operator go).
+Verdicts: PASS · CONDITIONAL_PASS (S/R only, or Area B cadence skip) · FAIL (M-tier unresolved) · ESCALATE (persona conflict requiring human judgment, **or** `cross_model_coverage: NONE` on risk≥medium → commit held pending operator go).
 
 **Mandatory for Area A (external publish)**: steel-quench must complete in same session before Area A is marked complete.
 

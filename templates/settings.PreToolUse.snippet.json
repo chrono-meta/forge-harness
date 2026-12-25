@@ -181,6 +181,15 @@
     "                                                        # configured here — a hook killed by its own timeout",
     "                                                        # is a non-blocking error, i.e. fail-OPEN (H23's lesson)."
   ],
+  "_summary": {
+      "pipe_verdict_guard.sh": "warns when a command reads an exit status from the wrong end of a pipe (blocks only with FH_PIPE_VERDICT_BLOCK=1)",
+      "destructive_pre_gate.sh": "warns on destructive commands such as reset --hard or rm -rf; BLOCKS them in bypassPermissions and auto modes",
+      "backtick_guard.sh": "warns when a backtick inside double quotes would run as a command (blocks only with FH_BACKTICK_BLOCK=1)",
+      "outbound_pr_gate.sh": "BLOCKS opening a pull request on a repo you do not own until a run record exists",
+      "stale_clone_guard.sh": "before creating a file, runs git fetch on that repo (once a day) and warns if the clone is behind; never blocks",
+      "proposal_hook.sh": "adds a note suggesting a control test before a check line in a shell script changes; logs to .claude/.proposal_hook_events.tsv",
+      "outbound_query_hook.sh": "checks web search and fetch text for private strings; can BLOCK the call, otherwise warns; keeps a local log of hits"
+  },
   "project_settings_json": {
     "hooks": {
       "PreToolUse": [

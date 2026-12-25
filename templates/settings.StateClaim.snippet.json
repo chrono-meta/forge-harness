@@ -14,6 +14,9 @@
     "NOT SHIPPED to npm consumers yet (not in package.json files[]) — the lease-file convention is this",
     "hub's. Merge the hooks below into .claude/settings.json by hand or through install-wizard."
   ],
+  "_summary": {
+      "state_claim_recheck_hook.sh": "when an answer cites a PR number that your CLAUDE.local.md also records, reminds the next turn to re-read it"
+  },
   "project_settings_json": {
     "hooks": {
       "Stop": [

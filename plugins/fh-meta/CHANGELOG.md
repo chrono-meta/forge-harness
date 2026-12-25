@@ -2,6 +2,13 @@
 
 ### [Unreleased]
 
+### Fixed — consent and scope gaps in shipped skills
+- `install-wizard`: the hook question named only the SessionStart hooks while the code registers every `templates/settings.*.snippet.json` (PreToolUse, UserPromptSubmit, PreCompact, Stop, SubagentStop). `SKILL_detail.md §Step4-Hook-List` now prints every hook (event, matcher, script, one line from the snippet's new `_summary` field) from the same glob, and the question asks about that whole list. The answer is still all or none. Lanes LS-0–LS-7 in `scripts/test_wizard_snippet_merge_lanes.sh`.
+- `sim-conductor`: asks once before committing in your repo at every risk level, unless you already asked for commits in this conversation; push needs an explicit request. It used to commit on its own.
+- `steel-quench`, `sim-conductor`: Codex detection is `command -v codex` and dispatch is `codex exec`. The old `npx @openai/codex --version` probe could fetch and run the package.
+- `field-harvest`: stages the approved paths instead of `git add -A`.
+- `install-wizard`: the phantom-gate install line is pinned to a commit.
+
 ### Added
 - BREAKING (gate): the `fh-guard` plugin gains a second hook, on Read and on single-file Grep (`plugins/fh-guard/scripts/secret_read_gate.sh` + `.py`, `onFailure: block`). Reading a secret-named file now returns «ask» in `default`, `acceptEdits`, `plan` and `auto` (an interactive prompt and the `acceptEdits`/`plan` modes were not measured), and is refused (exit 2) in `bypassPermissions`, `dontAsk` or an unreadable mode. Names: `.env` and `.env.<x>` (not `.example`, `.sample`, `.template`, `.dist`, `.defaults`), `.netrc`, `.git-credentials`, SSH private key names (not `.pub`), `*.p12`, `*.pfx`, `~/.aws/credentials`, `/proc/`, `/dev/fd/`; symlinks are resolved. Without a working python3 a plain text check on the raw call takes over; it does not follow symlinks and misses JSON-escaped names (named in the README). Off: `FH_SECRET_READ=0`. On Windows without Git Bash the read hook is expected to block every Read, as the Bash hook already blocks Bash calls (not measured on Windows). Not seen: Bash (`cat .env`, `grep -r`), child processes, MCP tools, hard links, files whose name says nothing; `*.pem`, `*.key` and `.npmrc` are left out (a name-only count found only public CA bundles and Keynote decks). The README shows a `permissions.deny` rule you can add yourself; the plugin never writes it. Measured on Claude Code 2.1.332, headless, 3 runs per mode: a crashing or timed-out Read hook let the read through without `onFailure: block` and was refused with it. Lanes L8 in `scripts/test_fh_guard_plugin_lanes.sh`.
 

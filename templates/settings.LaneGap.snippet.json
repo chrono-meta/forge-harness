@@ -9,6 +9,9 @@
     "끄기: FH_LANE_GAP_HINT=0. 레인: scripts/test_lane_gap_hint_lanes.sh.",
     "스크립트가 없으면 조용히 꺼지지 않고 한 줄 경보를 낸다(field-canon 스니펫과 같은 이유)."
   ],
+  "_summary": {
+      "lane_gap_hint.sh": "adds one line when the last turn changed code and ran no test; never blocks"
+  },
   "project_settings_json": {
     "hooks": {
       "UserPromptSubmit": [

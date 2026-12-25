@@ -26,6 +26,9 @@
     "PRIVATE PATH 없음 → .claude/settings.json(프로젝트 로컬)에 속한다.",
     "머지하되 덮어쓰지 마라: 기존 PreToolUse 엔트리를 보존하고 스크립트 이름을 키로 FH 것만 교체."
   ],
+  "_summary": {
+      "prior_art_prompt.sh": "adds a note to look for existing work before building something new; logs to .claude/.prior_art_events.tsv"
+  },
   "project_settings_json": {
     "hooks": {
       "PreToolUse": [

@@ -32,6 +32,9 @@
     "머지하되 덮어쓰지 마라: 사용자의 기존 UserPromptSubmit 엔트리를 보존하고 **스크립트",
     "이름을 키로** FH 것만 교체해라."
   ],
+  "_summary": {
+      "field_canon_preload.sh": "when a prompt names a mapped project, shows the paths of that project's reference files"
+  },
   "project_settings_json": {
     "hooks": {
       "UserPromptSubmit": [
