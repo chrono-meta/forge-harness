@@ -17,6 +17,13 @@ set -u
 # source fixture_guard_lib.sh). Same list as fixture_guard_lib.sh (repo-targeting vars only; GIT_CONFIG_* stay —
 # CI carries -c safe.directory there); precedent sync-to-be.sh / session_close_check.sh.
 unset GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_OBJECT_DIRECTORY GIT_DIR GIT_WORK_TREE GIT_IMPLICIT_WORK_TREE GIT_GRAFT_FILE GIT_INDEX_FILE GIT_NO_REPLACE_OBJECTS GIT_REPLACE_REF_BASE GIT_PREFIX GIT_SHALLOW_FILE GIT_COMMON_DIR GIT_NAMESPACE 2>/dev/null || true
+# Same reason, one more variable: an inherited BASH_ENV runs before every child bash script. A desktop
+# agent app that wraps git puts a BASH_ENV there that moves ITS git back to the front of PATH, so any lane
+# that puts a stand-in git first on PATH (a broken git, a slow git, an old git) never reaches it, and
+# the lane fails for the wrong reason (measured 2026-12-26: 7 suites, 18 FAIL lines on such a machine,
+# all green with BASH_ENV unset; green in CI, which has none). Unsetting it here does not take that git
+# off PATH — it is already in front, so pushes from fixtures still go through it.
+unset BASH_ENV 2>/dev/null || true
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 fail=0
 
