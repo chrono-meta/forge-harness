@@ -103,9 +103,15 @@ printf 'HIGH\tzzsynthoperator\n' > "$OVERRIDE"
 
 FAILED=0
 
+# Every content a case expects to BLOCK is appended here, so the pair-coverage check at the end can
+# ask, per HIGH row of the defaults, whether some BLOCK case actually matches that row.
+LEAK_LOG="$SANDBOX/.leak-contents"
+: > "$LEAK_LOG" || { echo "❌ FAIL — cannot write $LEAK_LOG — fail-closed."; exit 1; }
+
 # run_case <name> <path> <content> <expect: leak|clean>
 run_case() {
   local name="$1" path="$2" content="$3" expect="$4" out hasleak
+  [ "$expect" = "leak" ] && printf '%s\n' "$content" >> "$LEAK_LOG"
   mkdir -p "$SANDBOX/$(dirname "$path")" 2>/dev/null
   printf '%s\n' "$content" > "$SANDBOX/$path"
   git -C "$SANDBOX" add -- "$path" >/dev/null 2>&1
@@ -328,6 +334,46 @@ else
   echo "  ✅ rename-away of the gate                (expected BLOCK)"
 fi
 rm -rf "$RA"
+
+# ── Pair 10: every HIGH row of the defaults has a BLOCK case that ACTUALLY MATCHES it. ──
+# Not a count. 2026-12-26 measurement: six HIGH rows had no fixture, so deleting any one of them left
+# this anchor green. Pair 4-b closed those six; this closes the class — a HIGH row added later without
+# a matching BLOCK case turns this anchor red. Matched the way the scanner matches (grep -iE over the
+# case content). What it does NOT establish: that the case BLOCKS *because of* that row — a fixture
+# that also hits another row would still pass here; the row-removal measurement is what checks that.
+echo "  … every HIGH row of the defaults is matched by a BLOCK case:"
+_hrows=0; _hpaired=0
+# Read the rows first and check that the read succeeded: a producer that fails part-way inside a
+# process substitution would leave the loop with SOME rows and no error (pipefail does not reach it).
+_hlist=$(grep '^HIGH	' "$DEFAULTS"); _hx=$?
+if [ "$_hx" -ge 2 ]; then
+  echo "  ❌ could not read HIGH rows from $DEFAULTS (grep rc=$_hx) — coverage not measured"
+  FAILED=1; _hlist=""
+fi
+while IFS= read -r _hre; do
+  _hre="${_hre#HIGH	}"
+  _hre="${_hre%$'\r'}"        # psa_load strips a trailing CR; match the row the scanner actually uses
+  [ -n "$_hre" ] || continue
+  _hrows=$((_hrows + 1))
+  if grep -qiE -- "$_hre" "$LEAK_LOG" 2>/dev/null; then
+    _hpaired=$((_hpaired + 1))
+  else
+    _hg=$?
+    if [ "$_hg" -ge 2 ]; then
+      echo "  ❌ grep failed (rc=$_hg) on HIGH row: $_hre — cannot tell whether it is paired"
+    else
+      echo "  ❌ HIGH row with no BLOCK case that matches it: $_hre"
+      echo "       add a run_case … \"leak\" whose content matches this row (assemble it from split literals)"
+    fi
+    FAILED=1
+  fi
+done <<< "$_hlist"
+if [ "$_hrows" -eq 0 ]; then
+  echo "  ❌ no HIGH row read from $DEFAULTS — the coverage check measured nothing (not a pass)"
+  FAILED=1
+elif [ "$_hpaired" -eq "$_hrows" ]; then
+  echo "  ✅ $_hpaired/$_hrows HIGH rows each matched by a BLOCK case"
+fi
 
 echo
 if [ "$FAILED" -eq 0 ]; then

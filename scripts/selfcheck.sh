@@ -2322,6 +2322,15 @@ else
   fail=1
 fi
 
+# universal_guard pair coverage — every HIGH row of the shipped secret patterns must be matched by a
+# BLOCK case in universal_guard_check.sh (Pair 10); a row added without one turns the anchor red.
+if [ -f scripts/test_universal_guard_pair_coverage_lanes.sh ]; then
+  bash scripts/test_universal_guard_pair_coverage_lanes.sh || fail=1
+else
+  echo "FAIL  test_universal_guard_pair_coverage_lanes.sh: absent — the HIGH-row pair coverage has no lane"
+  fail=1
+fi
+
 # And the ablation calibrator, for the third instance of the same reason. Its whole job is telling
 # apart states that look identical from outside — "the arm could not answer" vs "the runner is dead"
 # vs "the runner read the answer off disk" — and round 2 of its own adversarial review found that

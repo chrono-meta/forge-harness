@@ -466,6 +466,7 @@
     "scripts/tier_census_grep.sh",
     "scripts/transcript_utterances.py",
     "scripts/universal_guard_check.sh",
+    "scripts/test_universal_guard_pair_coverage_lanes.sh",
     "scripts/usage_report.py",
     "scripts/utterance_checklist_hook.py",
     "scripts/utterance_checklist_hook.sh",
