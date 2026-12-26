@@ -196,6 +196,32 @@ run_case "Slack app-level token           → BLOCK" \
 run_case "OpenAI project key              → BLOCK" \
          "README.md" "openai = $SKPROJ_FIXTURE" "leak"
 
+# ── Pair 4-b: one fixture for every remaining HIGH row of .public-surface-patterns.defaults.
+# Measured 2026-12-26: dropping any ONE of these six rows from a copy of the defaults left both
+# anchors (this file and prepush_guard_check.sh) green — nothing pinned them. Each fixture below is
+# built to match ITS OWN row and no other row in the defaults (sk-ant-… breaks the alnum `sk-` class at
+# its second hyphen; the alnum `sk-` fixture has no second hyphen), so removing a row turns exactly
+# its case red. Same runtime-assembly rule as Pair 3: the split literals keep this file's own bytes
+# free of every shape.
+PEM_FIXTURE="-----BEGIN RSA ""PRIVATE KEY-----"
+ASIA_FIXTURE="ASIA""1234567890ABCDEF"
+XOXB_FIXTURE="xoxb""-1234567890-abcdefghijklmnop"
+SKALNUM_FIXTURE="sk""-abcdefghijklmnopqrstuvwxyz123456"
+SKANT_FIXTURE="sk""-ant-api03-abcdefghijklmnopqrstuvwxyz"
+AIZA_FIXTURE="AIza""SyA1234567890abcdefghijklmnopqrstuv"
+run_case "PEM private key header          → BLOCK" \
+         "README.md" "$PEM_FIXTURE" "leak"
+run_case "AWS temporary (STS) key shape   → BLOCK" \
+         "README.md" "aws_sts = $ASIA_FIXTURE" "leak"
+run_case "Slack bot token                 → BLOCK" \
+         "README.md" "slack_bot = $XOXB_FIXTURE" "leak"
+run_case "OpenAI legacy key (alnum sk-)   → BLOCK" \
+         "README.md" "openai_legacy = $SKALNUM_FIXTURE" "leak"
+run_case "Anthropic API key               → BLOCK" \
+         "README.md" "anthropic = $SKANT_FIXTURE" "leak"
+run_case "Google API key                  → BLOCK" \
+         "README.md" "google = $AIZA_FIXTURE" "leak"
+
 # ── Pair 5: the exemption must be the EXACT documented key, not "anything ending in EXAMPLE".
 # A shape-shaped exemption let a validly-shaped key pass merely by ending in EXAMPLE.
 NEAR_MISS="AKIA""000000000EXAMPLE"
