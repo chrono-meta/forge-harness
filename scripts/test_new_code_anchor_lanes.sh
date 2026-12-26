@@ -367,6 +367,41 @@ bash scripts/fixture_subject.sh || exit 1
 LANE
 branch_and_commit "$d" || { echo "FATAL: commit n1"; exit 10; }
 run_check "$d"; expect "N1 EXECUTED — bash scripts/x.sh" 0 'EXECUTED.*fixture_subject\.sh'
+# N1b — the CONTROL for X4 below: with no exemption the final sentence stays the original claim.
+expect "N1b no exemption → final line says every added executable is run" 0 \
+  'PASS — every added executable has a lane that RUNS it\.'
+
+# X4 — the PASS sentence must not claim a lane for an EXEMPT file (2026-12-26). One file is run by a
+# lane, one is exempt in the same commit. The verdict stays PASS / rc 0 — exemption is by design —
+# but the old final line said "every added executable has a lane that RUNS it", which is false for
+# the exempt one. The line must count the exemption and name it.
+d="$(new_repo x4)" || { echo "FATAL: fixture x4"; exit 10; }
+printf '%s' "$NEWSCRIPT" > "$d/scripts/fixture_subject.sh"
+printf '%s' "$NEWSCRIPT" > "$d/scripts/fixture_exempted.sh"
+cat > "$d/scripts/test_fixture_lanes.sh" <<'LANE'
+#!/usr/bin/env bash
+bash scripts/fixture_subject.sh || exit 1
+LANE
+_exempt_insert "$d/scripts/new_code_anchor_check.sh" \
+  '"scripts/fixture_exempted.sh|fixture-only stub that no lane runs, on purpose"' \
+  || { echo "FATAL: EXEMPT injection x4"; exit 10; }
+branch_and_commit "$d" || { echo "FATAL: commit x4"; exit 10; }
+run_check "$d"; expect "X4 one run + one EXEMPT → PASS that counts the exemption" 0 \
+  'PASS — 1 of 2 added executable\(s\) have a lane that RUNS them; 1 EXEMPT'
+# X4b and X4c are separate checks on purpose: as an if/elif pair, X4c never ran on a checker that
+# already failed X4b, so the old checker showed one red where there are two defects.
+if printf '%s' "$OUT" | grep -qF 'every added executable has a lane'; then
+  bad "X4b one EXEMPT present → final line still claims every added executable is run"
+  printf '%s\n' "$OUT" | sed 's/^/        /'
+else
+  ok "X4b the claim is gone when an exemption is present"
+fi
+if printf '%s' "$OUT" | grep -qE '^     · scripts/fixture_exempted\.sh$'; then
+  ok "X4c the PASS output names the exempt file"
+else
+  bad "X4c the PASS output does not name the exempt file"
+  printf '%s\n' "$OUT" | sed 's/^/        /'
+fi
 
 # N2 — run through an absolute-path variable, the way every real lane in this repo spells it.
 d="$(new_repo n2)" || { echo "FATAL: fixture n2"; exit 10; }
