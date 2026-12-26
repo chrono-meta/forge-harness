@@ -13,6 +13,7 @@
 #   PC4  the shipped defaults with CRLF line endings          → still N/N paired (the scanner strips CR)
 # PC1 is what keeps PC2/PC3 honest: if the throwaway copy could not run the anchor at all, PC2 and
 # PC3 would be red for the wrong reason and PC1 would be red with them.
+. "$(dirname "${BASH_SOURCE[0]}")/fixture_guard_lib.sh"   # scrub inherited GIT_* env first (#1088)
 set -uo pipefail
 REPO_ROOT=$(cd "$(dirname "$0")/.." && pwd)
 FILES=(templates/.git-hooks/pre-commit .claude/rules/.public-surface-patterns.defaults
