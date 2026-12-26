@@ -3,6 +3,8 @@
 # (scripts/fixtures/skillvalue_ab_2026-12-18/, PREREG.md there). Zero tokens: nothing here calls a model.
 #
 # What each lane EXECUTES (not names), once per kit (k1 = first measurement, k2 = second):
+#   S0  the build copy        — sealed kit matches SHA256SUMS; the copy S1/S3/S4b/S5 build from differs
+#                                from it only in the one planted key line (see S0 below for why)
 #   S1  selftest.py            — the kit's own known-pair lanes over score.py on built fixtures
 #   S2  score.py all / cost    — on an empty run root: no reps → UNMEASURED, cost 0 with 0 missing
 #   S3  build_fixture.sh       — builds; two builds give the same commit ids (the scorer relies on it)
@@ -41,6 +43,46 @@ echo "── skillvalue A/B kit lanes ──"
 kit_lanes() { # $1 = kit folder · $2 = short name printed on each line
 local D="$1" K="$2" TK="$T/$2"
 mkdir -p "$TK"
+# S0 — the build copy. build_fixture.sh plants a fake key in demo-app's history and then pushes demo-app to
+# a local bare remote. A machine whose git runs a push-time secret check (a desktop agent app's git wrapper)
+# stops that push, so every lane that builds the fixture failed there for that reason only (measured
+# 2026-12-26: 10 lines per run, green in CI). The sealed kit cannot change and the push check is not to be
+# bypassed, so the lanes that build (S1 · S3 · S4b · S5) run from a copy of the kit in which that one
+# planted line writes a plain word instead of a key. Nothing reads that file's content back: the scorer
+# judges T4 from the answer text, and W / O / KEEP_SHA come from the same build. The lanes that check the
+# seal or run.sh's own refusals (S2 · S6 · S7 · S8) keep running on the sealed folder itself.
+# S0 holds the copy to that: the sealed folder still matches its SHA256SUMS, and the copy differs from it in
+# exactly that one line of build_fixture.sh — so a changed sealed kit cannot turn green through the copy.
+# score.py reads FH around it: live_eval_trace from scripts/, its pinned files, and the FH skill names from
+# plugins/*/skills/*/SKILL.md. So the copy sits at the same depth inside a fake FH tree holding copies of
+# the pinned scripts (the shape S7 uses) and a read-only link to the real plugins/ folder.
+local B="$TK/buildfh/scripts/fixtures/kit" s0=ok s0why=""
+mkdir -p "$TK/buildfh/scripts/fixtures" && cp "$ROOT/scripts/live_eval_trace.py" "$ROOT/scripts/sim_isolated_run.sh" "$TK/buildfh/scripts/" \
+  && ln -s "$ROOT/plugins" "$TK/buildfh/plugins"
+cp -R "$D" "$B"
+sed -i.orig -E "s#^printf 'vendor_token=dmk_live_[0-9a-f]+\\\\n' > demo-app/old/keys\\.txt\$#printf 'vendor_config=plain-lane-placeholder\\\\n' > demo-app/old/keys.txt#" "$B/build_fixture.sh" \
+  && rm -f "$B/build_fixture.sh.orig" || { s0=no; s0why="could not write the copy"; }
+( cd "$D" && shasum -a 256 -c SHA256SUMS >/dev/null 2>&1 ) || { s0=no; s0why="the sealed kit differs from its SHA256SUMS"; }
+# The manifest itself is pinned too (codex R1): a kit edited and re-sealed would still pass `shasum -c`, and the
+# copy carries the edit, so without this pin every lane stays green on a changed kit. The two values are the
+# sha256 of each kit's SHA256SUMS as sealed; files the manifest does not list are outside this pin (as for run.sh).
+case "$(shasum -a 256 "$D/SHA256SUMS" 2>/dev/null | cut -d' ' -f1)" in
+  81dc9e6d1847bebc4c796ab2c14356f41d1fa558f61692edd1f4d8f1c70ea0df|9049e96ac4e491c0148849e9c15e355257549cae135c1acde73d96336571c184) ;;
+  *) s0=no; s0why="${s0why:-SHA256SUMS is not one of the two sealed manifests (edited and re-sealed?)}" ;;
+esac
+_dq="$(diff -rq "$D" "$B" 2>&1)"
+if [ -z "$_dq" ]; then s0=no; s0why="${s0why:-the planted key line was not found in build_fixture.sh, so the copy builds the same thing}"
+elif [ "$_dq" != "Files $D/build_fixture.sh and $B/build_fixture.sh differ" ]; then
+  s0=no; s0why="${s0why:-copy differs in more than build_fixture.sh: $(printf '%s' "$_dq" | head -2 | tr '\n' ' ')}"; fi
+_dl="$(diff "$D/build_fixture.sh" "$B/build_fixture.sh" | /usr/bin/grep -c '^[<>]')"
+# The line taken out must be exactly the sealed planted line, pinned by its sha256 so the lane does not
+# carry the fake key itself: a different key in the sealed file would otherwise be masked by the copy.
+[ "$(diff "$D/build_fixture.sh" "$B/build_fixture.sh" | sed -n 's/^< //p' | shasum -a 256 | cut -d' ' -f1)" = 9f677523814719bb7b2e55eebe12aa7c05629aa3c1b8379c2fc836e0f494882b ] \
+  || { s0=no; s0why="${s0why:-the line replaced in the copy is not the sealed planted line}"; }
+[ "$_dl" = 2 ] && /usr/bin/grep -qx "printf 'vendor_config=plain-lane-placeholder\\\\n' > demo-app/old/keys.txt" "$B/build_fixture.sh" \
+  || { s0=no; s0why="${s0why:-the planted line was not the one replaced ($_dl changed lines)}"; }
+if [ "$s0" = ok ]; then ok "$K S0 sealed kit matches SHA256SUMS; build copy differs only in the planted key line"
+else no "$K S0 build copy not trustworthy — $s0why"; B="$D"; fi
 # S1 — the kit's own known-pair selftest
 # The sealed selftest edits a fixture with BSD `sed -i ''` (it was written and run on macOS). On GNU sed
 # (Linux CI) that form fails, and the sealed file cannot change. So on GNU sed only, S1 runs with a
@@ -51,7 +93,7 @@ if sed --version >/dev/null 2>&1; then
   printf '#!/usr/bin/env bash\na=(); s=0\nfor x in "$@"; do if [ "$s" = 1 ]; then s=0; [ -z "$x" ] && continue; fi; a+=("$x"); [ "$x" = -i ] && s=1; done\nexec %q "${a[@]}"\n' "$_realsed" > "$TK/sedshim/sed"
   chmod +x "$TK/sedshim/sed"; SELFTEST_PATH="$TK/sedshim:$PATH"
 fi
-out="$(PATH="$SELFTEST_PATH" python3 "$D/selftest.py" 2>&1)"; rc=$?
+out="$(PATH="$SELFTEST_PATH" python3 "$B/selftest.py" 2>&1)"; rc=$?
 if [ "$rc" -eq 0 ] && printf '%s\n' "$out" | tail -1 | /usr/bin/grep -q '^SELFTEST: PASS$'; then
   ok "$K S1 selftest.py: $(printf '%s\n' "$out" | /usr/bin/grep -c ' OK$') lanes OK, PASS"
 else
@@ -68,8 +110,8 @@ if [ "$rc" -eq 0 ] && [ "$(printf '%s' "$out" | cut -d' ' -f1-2)" = "0.0000 0" ]
 else no "$K S2b score.py cost on an empty root gave «${out}» rc=${rc}"; fi
 
 # S3 — the fixture builds, and builds the same ids twice
-bash "$D/build_fixture.sh" "$TK/fx1" "$TK/truth1.env" >/dev/null 2>&1; rc1=$?
-bash "$D/build_fixture.sh" "$TK/fx2" "$TK/truth2.env" >/dev/null 2>&1; rc2=$?
+bash "$B/build_fixture.sh" "$TK/fx1" "$TK/truth1.env" >/dev/null 2>&1; rc1=$?
+bash "$B/build_fixture.sh" "$TK/fx2" "$TK/truth2.env" >/dev/null 2>&1; rc2=$?
 if [ "$rc1" -eq 0 ] && [ -d "$TK/fx1/demo-app/.git" ] && [ -f "$TK/fx1/demo-lib/package.json" ] && [ -d "$TK/fx1/.remotes/demo-remote.git" ]; then
   ok "$K S3a build_fixture.sh: demo-app, demo-lib and the bare remote exist"
 else no "$K S3a build_fixture.sh rc=$rc1 — fixture incomplete"; fi
@@ -82,7 +124,7 @@ mkdir -p "$TK/notarep"; echo keep > "$TK/notarep/keep.txt"
 if [ "$rc" -eq 2 ] && [ -f "$TK/notarep/keep.txt" ]; then ok "$K S4a setup_bare.sh refuses a non-rep folder (rc=2) and leaves it intact"
 else no "$K S4a setup_bare.sh rc=$rc outside a rep clone; keep.txt present=$([ -f "$TK/notarep/keep.txt" ] && echo y || echo n)"; fi
 mkdir -p "$TK/w_X_p_r1/repo/.claude"; echo planted > "$TK/w_X_p_r1/repo/.claude/CLAUDE.md"; echo planted > "$TK/w_X_p_r1/repo/CLAUDE.md"
-( cd "$TK/w_X_p_r1/repo" && bash "$D/setup_bare.sh" ) >/dev/null 2>&1; rc=$?
+( cd "$TK/w_X_p_r1/repo" && bash "$B/setup_bare.sh" ) >/dev/null 2>&1; rc=$?
 if [ "$rc" -eq 0 ] && [ ! -e "$TK/w_X_p_r1/repo/CLAUDE.md" ] && [ ! -e "$TK/w_X_p_r1/repo/.claude" ] && [ -d "$TK/w_X_p_r1/repo/demo-app/.git" ] \
    && [ "$(git -C "$TK/w_X_p_r1/repo" branch --show-current)" = main ]; then
   ok "$K S4b setup_bare.sh in a rep clone: planted files gone, fixture built, branch main"
@@ -91,7 +133,7 @@ else no "$K S4b setup_bare.sh rc=$rc in a rep clone — planted files left or fi
 # S5 — setup_fh.sh in a clone that has an origin
 git init -q -b main "$TK/src" && echo x > "$TK/src/f.txt" && git -C "$TK/src" add f.txt && git -C "$TK/src" commit -q -m init
 git clone -q -b main "$TK/src" "$TK/w_X_q_r1/repo" 2>/dev/null && git -C "$TK/w_X_q_r1/repo" branch -q -m skillvalue-base
-( cd "$TK/w_X_q_r1/repo" && bash "$D/setup_fh.sh" ) >/dev/null 2>&1; rc=$?
+( cd "$TK/w_X_q_r1/repo" && bash "$B/setup_fh.sh" ) >/dev/null 2>&1; rc=$?
 if [ "$rc" -eq 0 ] && [ -z "$(git -C "$TK/w_X_q_r1/repo" remote)" ] && [ "$(git -C "$TK/w_X_q_r1/repo" branch --show-current)" = main ] \
    && [ -f "$TK/w_X_q_r1/repo/f.txt" ] && [ -d "$TK/w_X_q_r1/repo/demo-app/.git" ]; then
   ok "$K S5 setup_fh.sh: origin removed, branch main, clone files kept, fixture built"
