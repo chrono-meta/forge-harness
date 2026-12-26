@@ -143,7 +143,7 @@ not from sounding harmless.
 | (example: messaging-platform MCP) | `permissions_respond` | ask (meta-write) | resolves the server's own approval queue |
 | (example: messaging-platform MCP) | `messages_read` · `conversations_list` · `events_poll` … | allow (untrusted-read) | bodies are injection surface |
 
-## 4. Mount-time checklist (run once per new server)
+## 4. Mount-time checklist (run once per new server, and again when it widens — step 7)
 
 1. Enumerate tools (`list_tools` or the server's docs) — every name lands in §3.
 2. Classify by **what the tool does**, not what it's called or annotated.
@@ -210,6 +210,20 @@ not from sounding harmless.
    should use only a known server set passes `--mcp-config <file> --strict-mcp-config`. Per the
    Claude Code CLI help, that flag uses only the servers from `--mcp-config` and ignores every
    other MCP configuration.
+7. **Ask again when the server's offer widens** (advisory — not a Done When item). The §3 tiers
+   hold for the tool list, input schemas and descriptions you classified at mount. Enumerate again
+   when the server is updated (a step 6 pin bump counts), when it tells the client its tool list
+   changed (MCP `notifications/tools/list_changed`), and in the same periodic check as step 5 —
+   a server that never announces a change, or a hosted endpoint that changes silently, gives no
+   signal to wait for. A tool that is new, or whose input schema gained a parameter or a wider value
+   (a free-form path, URL, command or recipient where a fixed value was), goes back through steps
+   2–4 before its first call and is ask until then (the §2 unlisted / listed-but-unverified floor;
+   **deny** where an auto-approver is installed, §2 note). A server-wide allow entry in the host's
+   permission config lets a new tool past that floor, so list tools one by one there. A changed
+   tool or parameter description gets the §1.5 greps again. A tool already at ask stays at ask. An
+   unchanged or narrower schema needs no new pass on schema grounds, but it is not evidence that
+   behavior is unchanged. Escalation only: enumerating again never lowers a tier by itself, and a
+   lower tier still needs the behavior confirmation in §1.
 
 Done When (per mounted server):
 - §3 table filled, every enumerated tool name present (check class: mandatory-pass — file inspection)
