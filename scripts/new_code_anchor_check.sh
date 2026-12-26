@@ -693,16 +693,18 @@ fi
 
 if [ "$_bad" -eq 0 ]; then
   # The verdict and exit code do not change with exemptions — only the sentence does. An EXEMPT file
-  # has NO lane that runs it (that is what the entry declares), so "every added executable has a lane
-  # that RUNS it" was false whenever one was present (2026-12-26: a commit adding one script plus its
-  # EXEMPT entry printed exactly that). Name the exemptions instead of folding them into the claim.
+  # is scored before any lane is looked at (see the `subj in exempt` branch above), so the check never
+  # established that a lane runs it — one may or may not. "every added executable has a lane that
+  # RUNS it" therefore claimed something unmeasured whenever an exemption was present (2026-12-26: a
+  # commit adding one script plus its EXEMPT entry printed exactly that). Count and name the
+  # exemptions instead of folding them into the claim.
   _exempt_names="$(printf '%s\n' "$out" | awk -F'\t' '$1=="EXEMPT"{print $2}')"
   _nexempt="$(printf '%s\n' "$_exempt_names" | grep -c . || true)"
   _nexempt="${_nexempt//[!0-9]/}"; _nexempt="${_nexempt:-0}"
   if [ "$_nexempt" -eq 0 ]; then
     echo "✅ new-code-anchor: PASS — every added executable has a lane that RUNS it."
   else
-    echo "✅ new-code-anchor: PASS — $((_nsubj - _nexempt)) of $_nsubj added executable(s) have a lane that RUNS them; $_nexempt EXEMPT (no lane, reason declared in the EXEMPT array):"
+    echo "✅ new-code-anchor: PASS — $((_nsubj - _nexempt)) of $_nsubj added executable(s) have a lane that RUNS them; $_nexempt EXEMPT (no lane required, lane check skipped; reason declared in the EXEMPT array):"
     printf '%s\n' "$_exempt_names" | sed 's/^/     · /'
   fi
   exit 0

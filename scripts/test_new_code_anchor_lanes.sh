@@ -388,14 +388,19 @@ _exempt_insert "$d/scripts/new_code_anchor_check.sh" \
 branch_and_commit "$d" || { echo "FATAL: commit x4"; exit 10; }
 run_check "$d"; expect "X4 one run + one EXEMPT → PASS that counts the exemption" 0 \
   'PASS — 1 of 2 added executable\(s\) have a lane that RUNS them; 1 EXEMPT'
+# X4b and X4c are separate checks on purpose: as an if/elif pair, X4c never ran on a checker that
+# already failed X4b, so the old checker showed one red where there are two defects.
 if printf '%s' "$OUT" | grep -qF 'every added executable has a lane'; then
   bad "X4b one EXEMPT present → final line still claims every added executable is run"
   printf '%s\n' "$OUT" | sed 's/^/        /'
-elif ! printf '%s' "$OUT" | grep -qE '^     · scripts/fixture_exempted\.sh$'; then
-  bad "X4c the PASS line does not name the exempt file"
-  printf '%s\n' "$OUT" | sed 's/^/        /'
 else
-  ok "X4b/c the claim is gone and the exempt file is named"
+  ok "X4b the claim is gone when an exemption is present"
+fi
+if printf '%s' "$OUT" | grep -qE '^     · scripts/fixture_exempted\.sh$'; then
+  ok "X4c the PASS output names the exempt file"
+else
+  bad "X4c the PASS output does not name the exempt file"
+  printf '%s\n' "$OUT" | sed 's/^/        /'
 fi
 
 # N2 — run through an absolute-path variable, the way every real lane in this repo spells it.

@@ -77,9 +77,9 @@ jobs:
           # measure, so nothing below it is evidence either way
           # ([[feedback_not_found_is_not_zero_family]]).
           case "$rc" in
-            # Not "every added executable is exercised by a lane": an EXEMPT file passes with no
-            # lane. The checker's own last line gives the count and names each exemption.
-            0)  echo "PASS — every added executable is exercised by a lane or declared EXEMPT (the line above names any exemption)" ;;
+            # Does not restate coverage: rc 0 also comes from an EXEMPT entry (lane check skipped)
+            # and from the NEW_CODE_ANCHOR_OK=1 override. The checker's report above says which.
+            0)  echo "PASS — checker returned 0; see the report above for coverage, exemptions or an override" ;;
             1)  echo "FAIL — an added executable ships with no working anchor (see above)"; exit 1 ;;
             # 10 also covers a MALFORMED EXEMPT ENTRY (a `path|reason` line whose reason is missing
             # or vacuous). That is deliberately not a code verdict: the checker's own configuration
