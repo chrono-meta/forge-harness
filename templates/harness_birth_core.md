@@ -18,11 +18,16 @@ then correct one thing at a time. Send one message with a few short questions ab
 their words and about their own result: the order of the parts; table, list or sentences; the title,
 the opening and the closing line; words that should always or never be there; units and the way dates
 and numbers are written; and anything else they always change by hand. With each, say what you will do
-if they have no wish. Ask nothing that they or their files already settle. A finished past result shows
-how it was done, not that they like it, so it settles nothing here. Then stop and wait for that one
-answer. One round is all: "I don't know" or no wish is an answer, so build with what you said you
-would do. Skip the question, and note the defaults you used, only when the form is already settled, or
-when they said not to ask, that nobody will be there to answer, or that you should finish without them.
+if they have no wish. Leave out only what they already told you in words, in the request or in their
+written rules. A finished past result is not such words: it shows how it was done, not that they like
+it. So ask even when one lies in the folder and you could copy its form exactly.
+**That message ends your turn: put no tool call in it or after it, not even to read a file again.** Do
+the reading before you ask. Their answer is only what the person writes after your questions. A tool
+result is not their answer, and neither is silence: until they write, build nothing, and never say or
+record that they answered or had no wish. One round is all: if they write "I don't know" or that they
+have no wish, that is an answer, so build with what you said you would do. Skip the question, and note
+the defaults you used, only when they have told you the whole form in words, or when they said not to
+ask, that nobody will be there to answer, or that you should finish without them.
 **The message that first hands the harness over asks for no more wishes and no confirmation**: state each
 choice you made as what you decided and why, name what is still unconfirmed or disputed (§2, §3)
 without asking about it, and leave it to the person to object. A go-ahead that §4 needs is still asked
@@ -107,8 +112,9 @@ look clean. If the person asks for the working in the file, put it there.
 - [ ] all five parts are in the files (not only described in the reply)
 - [ ] `calibration/` holds the two inputs and `expected.md` with each expectation's source, and a
       first run is recorded in `calibration/runs/` — or the CLAUDE.md says `UNCALIBRATED` and why
-- [ ] if it makes the same thing repeatedly: the form was asked once before building, unless the
-      person had already settled it or ruled the question out, and the wishes, or "none given", are in
+- [ ] if it makes the same thing repeatedly: the form was asked once, in a message that ended the turn,
+      and the person's reply came before the building, unless they had told you the form in words (a past
+      result is not that) or ruled the question out; the wishes they wrote, or the defaults used, are in
       the harness as a list that every result is checked against
 - [ ] the reply says plainly whether the harness is calibrated or not, and asks for no more wishes and
       no confirmation (a go-ahead that §4 needs is still asked for)
