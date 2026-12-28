@@ -477,6 +477,24 @@ umask 077
 
 mkdir -p "$OUT"
 
+# 멤버 기록은 «매번 새로 만든 비공개 폴더» 에 멤버마다 따로 쓰고, `wait` 뒤에 명단 순서로 members.txt 에 모은다.
+# 🟥 $OUT 안의 뻔한 이름(mlog_N.txt)에 두면 안 된다: --out 은 재사용되므로 미리 놓인 링크를 따라 남의 파일을
+#    덮어쓰고, 치우는 glob 이 남의 파일을 지운다(cross-family, codex 2026-12-28).
+[ -L "$OUT/members.txt" ] && { echo "finding_fleet: refusing to write through a symlink: $OUT/members.txt" >&2; exit 2; }
+MLOG_DIR="$(mktemp -d 2>/dev/null)" && [ -d "$MLOG_DIR" ] || { echo "finding_fleet: cannot create a private folder for member logs — refusing (unmeasured, not empty)" >&2; exit 2; }
+trap 'rm -rf "$AGY_SHIM_DIR" "$MLOG_DIR"' EXIT
+gather_members() { # $1=prefix $2=count
+  local k=1 f
+  while [ "$k" -le "$2" ]; do
+    f="$MLOG_DIR/$1$k"
+    [ -f "$f" ] && cat < "$f" >> "$OUT/members.txt" || {
+      echo "finding_fleet: the record of member $k could not be collected — refusing to report a shorter roster" >&2; exit 2; }
+    # 개행 없이 끊긴 기록에도 줄 끝을 붙인다 — 안 그러면 다음 멤버의 기록이 그 줄에 붙는다.
+    if [ -s "$f" ] && [ -n "$(tail -c 1 < "$f")" ]; then echo >> "$OUT/members.txt"; fi
+    k=$((k+1))
+  done
+}
+
 if [ -n "$REUSE_R1" ]; then
   # 공유 round-1 을 이 OUT 으로 씨앗 놓는다. round-1 멤버는 **돌리지 않는다**.
   [ -d "$REUSE_R1" ] || { echo "finding_fleet: --reuse-r1 dir not found: $REUSE_R1" >&2; exit 2; }
@@ -504,12 +522,21 @@ else
 
   : > "$OUT/members.txt"
   /bin/rm -f "$OUT/INTENTIONAL_EMPTY"   # R3 #8: a stale marker from an earlier run must not certify this one
+  # 🟥 멤버는 «병렬로» 돈다. 한 파일에 `>>` 로 같이 붙이면 레코드가 한 줄로 뭉친다 — 기록을 내보내는 것은
+  #    파이썬 `print` 이고, PYTHONUNBUFFERED=1 아래서는 본문과 개행이 **따로** 쓰이기 때문이다(이 컨테이너의
+  #    환경 기본값이다). 그러면 `...status=OKMEMBER family=...` 가 되고, 명부 파서는 레코드를 **줄 끝**에
+  #    앵커하므로 앞 계열이 통째로 사라진다 → `pick_verifier` 가 빈손이 되어 교차검증이 조용히 단일계열로
+  #    내려앉는다(실측 2026-12-28 클린룸: 두 계열 정상 런 6회 중 3회 roster 가 한 계열, coverage=1/2, rc=3).
+  #    그래서 멤버마다 **자기 파일**에 쓴다(gather_members).
+  _mi=0
   while IFS='|' read -r fam role cmd; do
     [ -n "${fam:-}" ] || continue
     case "$fam" in \#*) continue ;; esac
-    run_member "$fam" "$role" "$cmd" "$TARGET" "$OUT" >> "$OUT/members.txt" 2>&1 &
+    _mi=$((_mi+1))
+    run_member "$fam" "$role" "$cmd" "$TARGET" "$OUT" > "$MLOG_DIR/r1_$_mi" 2>&1 &
   done < "$OUT/fleet.txt"
   wait
+  gather_members r1_ "$_mi"
 
   cat "$OUT"/part_*.jsonl > "$OUT/findings.jsonl" 2>/dev/null || : > "$OUT/findings.jsonl"
 fi
@@ -536,12 +563,17 @@ if [ "$ROUND2" -eq 1 ]; then
       [ -L "$_p" ] && { echo "finding_fleet: refusing to write through a symlink: $_p" >&2; exit 2; }
     done
     cp "$OUT/findings.jsonl" "$OUT/findings_r1.jsonl"
+    # 라운드 2 도 같은 이유로 멤버별 파일에 쓴다(위 주석) — MEMBER2 레코드와 그 뒤의 `DROPPED:` 줄들이
+    # 여러 번의 print 로 나가므로 섞일 자리가 더 많다.
+    _mj=0
     while IFS='|' read -r fam role cmd; do
       [ -n "${fam:-}" ] || continue
       case "$fam" in \#*) continue ;; esac
-      run_member_r2 "$fam" "$role" "$cmd" "$TARGET" "$OUT" >> "$OUT/members.txt" 2>&1 &
+      _mj=$((_mj+1))
+      run_member_r2 "$fam" "$role" "$cmd" "$TARGET" "$OUT" > "$MLOG_DIR/r2_$_mj" 2>&1 &
     done < "$OUT/fleet.txt"
     wait
+    gather_members r2_ "$_mj"
     # 🟥 교체는 **멤버별** 이다. 초판은 all-or-nothing 이었고 결함 둘을 동시에 만들었다
     #    (cross-family, codex 2026-09-10):
     #    ① `[ -s "$(ls part2_*.jsonl | head -1)" ]` 은 **glob 첫 파일만** 봤다. codex 것이 비고

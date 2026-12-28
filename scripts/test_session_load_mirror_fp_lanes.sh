@@ -179,8 +179,32 @@ esac
 has "$OUT4" 'branch=' && bad "L14 control — the load finished, so nothing was cut"
 has "$OUT4" 'BODY-BEFORE-CUT' && ok "L14c what was printed before the cut survives it" || bad "L14c output printed before the cut was lost"
 case "$OUT4" in '🟥 [FH SessionStart] CUT SHORT'*) ok "L14b the cut line is line 1" ;; *) bad "L14b the cut line is not line 1" ;; esac
-if [ -s "$T/slow.pid" ] && ! kill -0 "$(cat "$T/slow.pid")" 2>/dev/null; then ok "L15 no child left behind after the cut"
-else bad "L15 the hung child outlived the load (or was never started)"; fi
+# 🟥 `kill -0` 은 **좀비에도 성공한다**. 컨테이너의 PID 1 은 거두지 않으므로, 죽은 자식이
+#    `Z <defunct>` 로 남고 이 레인은 그것을 «아직 살아 있다» 로 읽었다 — 죽은 것을 산 것으로 센
+#    오판이다(2026-12-28 클린룸 실측: `ps -o stat=` 가 `Z`, 그런데도 kill -0 rc=0 → 매 런 적색).
+#    출하 코드는 이미 좀비를 죽은 것으로 본다(`sync-to-be.sh` 의 잠금 소유자 판정) — 그 뜻을 여기서도 쓴다.
+#    «시작조차 안 했다» 와 «아직 산다» 는 서로 다른 사건이므로 한 판정으로 접지 않는다.
+#    `ps` 가 답을 못 주면(권한 · 부재) 죽었다고 치지 않는다 — 신호가 아직 닿으면 «모름» 이다.
+_slow_state(){ # $1=pid → alive | dead | unknown
+  local p="$1" st
+  kill -0 "$p" 2>/dev/null || { echo dead; return; }
+  st="$(ps -o stat= -p "$p" 2>/dev/null | tr -d ' ')"
+  case "$st" in
+    Z*) echo dead ;;
+    '') kill -0 "$p" 2>/dev/null && echo unknown || echo dead ;;
+    *)  echo alive ;;
+  esac
+}
+sleep 60 & _live=$!
+L15_LIVE="$(_slow_state "$_live")"; L15_NOPS="$(ps(){ return 1; }; _slow_state "$_live")"
+kill "$_live" 2>/dev/null; wait "$_live" 2>/dev/null
+if [ ! -s "$T/slow.pid" ]; then bad "L15 컨트롤 — 멈춘 자식이 시작조차 안 됐다(미측정, 통과 아님)"
+elif [ "$L15_LIVE/$L15_NOPS" != alive/unknown ]; then bad "L15 컨트롤 — 산 프로세스를 $L15_LIVE, ps 없이 $L15_NOPS 로 읽는다(미측정, 통과 아님)"
+else case "$(_slow_state "$(cat "$T/slow.pid")")" in
+  dead)  ok "L15 no child left behind after the cut (좀비는 죽은 것으로 센다)" ;;
+  alive) bad "L15 the hung child outlived the load" ;;
+  *)     bad "L15 the child's state could not be read (미측정, 통과 아님)" ;;
+esac; fi
 
 # L18 no temp dir → the newer list is stated as missing, never silently empty.
 OUT6="$(printf '{"source":"startup"}' | FH_LOAD_TMP_ROOTS=/nonexistent HUB_DIR="$HUB" BE_DIR="$BE" bash "$SUBJECT" 2>&1)"
