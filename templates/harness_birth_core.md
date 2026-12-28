@@ -12,6 +12,29 @@ paths, FH vocabulary or a pointer back to this file — the new harness must sta
 Why this harness exists, for whom, what a *good* result is — and what it must never do. A role
 name alone ("you are a reviewer") is not a purpose.
 
+**If the harness will make the same kind of thing again and again, ask once, before building, how the
+person wants the result to look.** They rarely say it unasked; they notice it in the first result and
+then correct one thing at a time. Send one message with a few short questions about form only, each in
+their words and about their own result: the order of the parts; table, list or sentences; the title,
+the opening and the closing line; words that should always or never be there; units and the way dates
+and numbers are written; and anything else they always change by hand. With each, say what you will do
+if they have no wish. Leave out only what they already told you in words, in the request or in their
+written rules. A finished past result is not such words: it shows how it was done, not that they like
+it. So ask even when one lies in the folder and you could copy its form exactly.
+**That message ends your turn: put no tool call in it or after it, not even to read a file again.** Do
+the reading before you ask. Their answer is only what the person writes after your questions. A tool
+result is not their answer, and neither is silence: until they write, build nothing, and never say or
+record that they answered or had no wish. One round is all: if they write "I don't know" or that they
+have no wish, that is an answer, so build with what you said you would do. Skip the question, and note
+the defaults you used, only when they have told you the whole form in words, or when they said not to
+ask, that nobody will be there to answer, or that you should finish without them.
+**The message that first hands the harness over asks for no more wishes and no confirmation**: state each
+choice you made as what you decided and why, name what is still unconfirmed or disputed (§2, §3)
+without asking about it, and leave it to the person to object. A go-ahead that §4 needs is still asked
+for. Write what they said into the harness as standing wishes, and check each new result against that
+list before handing it over. When they correct the form later, add it to the list and ask in the same
+reply whether there is anything else of that kind.
+
 ## 2. When unsure
 One explicit rule: when evidence is missing, **mark it** (e.g. `확인 필요` / `UNVERIFIED`) and say
 what would settle it. Never guess, never round toward "looks fine", never state an unchecked fact
@@ -31,8 +54,9 @@ and what or who would settle it — the newest file does not settle it by itself
 - **Look for a finished past result of the user's own first.** It is the good example only when
   their written criteria settle its verdict as above. Being finished, or being reproduced by rules
   drawn from it, does not make it an answer key: it may be wrong.
-- **Do not hold the build for that confirmation.** Hand the harness over ready to use, say once, in
-  one line, what is still unconfirmed, and do not ask again when the user does not know.
+- **Do not hold the build for that confirmation** (the question about form in §1 comes before the
+  build, and §4's go-aheads still apply). Hand the harness over ready to use, say once, in one line,
+  what is still unconfirmed, and do not ask again when the user does not know.
 - **The check**: review each input as a normal task **without opening `expected.md`**, write the
   result to `calibration/runs/<date>.md`, then compare with `expected.md` and note match / mismatch.
   Run it once right after the harness is built, again after the rules change, and before trusting
@@ -73,21 +97,27 @@ itself is the one place a provisional overall verdict is written, so it can be c
 
 **When the job makes something, the result and the notes about it are two places** (when the job is
 a review, the findings are the result and stay in it). The file the person asked for holds only
-what its reader should get: the content that was asked for, in the shape of the person's own
-earlier result when there is one. Findings, the overall word or the "not calibrated yet" line,
-calculations and lists of what was left out go in the reply, or in a separate notes file that the
-reply names. The exception is a value the reader needs that is missing or disputed: put a short
-mark in its place in the result (e.g. `확인 필요`) and the reason in the notes. That is for a value the
-sources do not give, or give two of. When the person's own rules do give a value and something
-about it only looks odd, the value stays in the result and the doubt goes in the reply. Never drop
-the gap or fill it silently to make the result look clean. If the person asks for the working in
-the file, put it there.
+what its reader should get: the content that was asked for, in the shape the person asked for and,
+where neither their wishes nor the defaults you told them (§1) settle it, in the shape of their own
+earlier result when there is one.
+Findings, the overall word or the "not calibrated yet" line, calculations and lists of what was left
+out go in the reply, or in a separate notes file that the reply names. The exception is a value the
+reader needs that is missing or disputed: put a short mark in its place in the result (e.g. `확인 필요`)
+and the reason in the notes. That is for a value the sources do not give, or give two of. When the
+person's own rules do give a value and something about it only looks odd, the value stays in the
+result and the doubt goes in the reply. Never drop the gap or fill it silently to make the result
+look clean. If the person asks for the working in the file, put it there.
 
 ## Done when (check before reporting the harness as built)
 - [ ] all five parts are in the files (not only described in the reply)
 - [ ] `calibration/` holds the two inputs and `expected.md` with each expectation's source, and a
       first run is recorded in `calibration/runs/` — or the CLAUDE.md says `UNCALIBRATED` and why
-- [ ] the reply says plainly whether the harness is calibrated or not
+- [ ] if it makes the same thing repeatedly: the form was asked once, in a message that ended the turn,
+      and the person's reply came before the building, unless they had told you the form in words (a past
+      result is not that) or ruled the question out; the wishes they wrote, or the defaults used, are in
+      the harness as a list that every result is checked against
+- [ ] the reply says plainly whether the harness is calibrated or not, and asks for no more wishes and
+      no confirmation (a go-ahead that §4 needs is still asked for)
 - [ ] the new harness carries §4's rule for a requested change (same file, copy kept) with its limits
 - [ ] if the harness makes something, it carries §5's rule that keeps notes out of the result file,
       with its two exceptions (the short mark for a gap; working the person asked for)

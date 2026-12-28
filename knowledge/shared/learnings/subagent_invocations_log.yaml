@@ -6138,3 +6138,13 @@
   agent: general-purpose (sonnet) ×3 · fh-commons:quench-challenger (sonnet) ×1
   purpose: "independence — AQ-20261125-2 (mcp_tool_gating §4 step 7): 1 context-free soul restatement (both RESTATABLE) + 1 adversarial review of the rule file (5 findings, all grounded; 4 fixed + 2 nit parts, 1 rejected) + 2 blind sims of one widened-server scenario, edited file vs main's file: both arms reached nearly the same tiers, so the sim does not discriminate the step"
   dispatch: "foreground; the challenger and sims read one rule file only (main's copy in /tmp for the control); cross-family not run (codex absent, agy/gemini tool-enabled and barred on this host, residency scan rc 10 in the clean clone)"
+- date: 2026-12-27
+  session: root-7ce75c66
+  agent: general-purpose (sonnet) ×6
+  purpose: "independence — templates/harness_birth_core.md «ask about form once»: 3 context-free soul restatements (never-do cell GUESS, GUESS, then RESTATABLE after two rewrites) + 3 blind builds on three request wordings («don't ask», «can't answer until evening», plain): 0, 0 and 1 round of questions"
+  dispatch: "background; standing request 2026-11-11 → 2027-02-11; each build read one folder with the guide, a request and a made-up csv"
+- date: 2026-12-28
+  session: root-7ce75c66
+  agent: general-purpose (sonnet) ×2
+  purpose: "independence — templates/harness_birth_core.md, the wording that ends the turn at the questions: 2 blind builds in a folder that holds a past result, one told «don't ask», one told «can't answer until evening»: 0 questions in both, each listed the defaults it used"
+  dispatch: "background; standing request 2026-11-11 → 2027-02-11; each build read one folder with the guide, two made-up csv files and one past result"
