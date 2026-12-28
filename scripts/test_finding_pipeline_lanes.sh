@@ -2127,6 +2127,47 @@ p129=$(wc -l < "$D/phits129" | tr -d ' ')
 if [ -r "$SELF129" ] && [ -s "$D/self129a" ] && [ "${n129:-x}" = 0 ] && [ "${p129:-0}" = 1 ]; then ok "L129 이 스위트는 회사 루트 설정(FH_COMPANY_ROOTS[_FILE])을 L128 밖에서 바꾸지 않는다 (심은 줄은 잡힘)"
 else no "L129 루트 설정 바꿔치기" "self=$SELF129 suite=$n129 planted=$p129 · $(sed -n '1,2p' "$D/hits129" | tr '\n' ' ')"; fi
 
+# L130 — which model each family is asked for. The fleet's DEFAULT table (no --fleet) and the verifier must agree on both
+# defaults, family by family; take FH_CODEX_MODEL / FH_GEMINI_MODEL as given (a value is an argument, never shell text);
+# keep round 1's models when round 2 reuses its table; and show a refused model as a failure, not as a reviewer that
+# found nothing. Which names a vendor still offers is not checked here.
+cat > "$D/m130.sh" <<'EOS'
+#!/bin/sh
+f=gemini; [ "$1" = exec ] && f=codex
+m=""; while [ $# -gt 0 ]; do case "$1" in -m|--model) m="$2"; shift ;; esac; shift; done
+cat >/dev/null; printf '%s=%s\n' "$f" "$m" >> "$REC130"
+[ "$m" = refused ] && { echo "invalid model" >&2; exit 1; }
+echo '{"id":"a1","verdict":"confirmed","why":"x","title":"t","line":1,"severity":"B","defeater":"y"}'
+echo '{"id":"a2","verdict":"confirmed","why":"x"}'
+EOS
+chmod +x "$D/m130.sh"
+f130(){ _r="$1"; shift; ( export REC130="$_r" FH_CODEX_BIN="$D/m130.sh" FH_AGY_BIN="$D/m130.sh"; env "$@" ) 2>&1; }   # $1 = record file, then env options, env assignments, command
+v130(){ # $1=label, rest = env args; one verifier run per family, "<family> rc=<n>" lines on stdout
+  _l="$1"; shift
+  for _f in codex gemini; do f130 "$D/r130_${_l}_ver" "$@" bash "$VERIFIER" --family "$_f" --target "$D/tgt.py" < "$D/f.jsonl" >/dev/null; echo "$_f rc=$?"; done
+}
+s130(){ sort "$D/r130_$1" 2>/dev/null | tr '\n' '|'; }
+ODD130='x y"; touch '"$D"'/pwned130; $(touch '"$D"'/pwned130) "'
+f130 "$D/r130_def_fleet" -u FH_CODEX_MODEL -u FH_GEMINI_MODEL bash "$FLEET" "$D/tgt.py" --out "$D/f130_def" >/dev/null
+v130 def -u FH_CODEX_MODEL -u FH_GEMINI_MODEL >/dev/null
+f130 "$D/r130_set_fleet" FH_CODEX_MODEL="$ODD130" FH_GEMINI_MODEL="g$ODD130" bash "$FLEET" "$D/tgt.py" --out "$D/f130_set" --r1-only >/dev/null
+v130 set FH_CODEX_MODEL="$ODD130" FH_GEMINI_MODEL="g$ODD130" >/dev/null
+f130 "$D/r130_set_r2" -u FH_CODEX_MODEL -u FH_GEMINI_MODEL bash "$FLEET" "$D/tgt.py" --out "$D/f130_r2" --reuse-r1 "$D/f130_set" --round2 >/dev/null
+f130 "$D/r130_bad_fleet" FH_CODEX_MODEL=refused FH_GEMINI_MODEL=refused bash "$FLEET" "$D/tgt.py" --out "$D/f130_bad" --r1-only > "$D/o130_bad"
+B130=$(v130 bad FH_CODEX_MODEL=refused FH_GEMINI_MODEL=refused | grep -vc ' rc=0$'); OKV130=$(v130 good FH_CODEX_MODEL=c-one FH_GEMINI_MODEL=g-one | grep -c ' rc=0$')
+W130=$(printf '%s\n' "codex=$ODD130" "gemini=g$ODD130" | sort | tr '\n' '|'); e130=""
+printf '%s' "$(s130 def_fleet)" | grep -qE '^codex=gpt-[^|]+\|gemini=gemini-[^|]+\|$' || e130="$e130 default"
+[ "$(s130 def_fleet)" = "$(s130 def_ver)" ] || e130="$e130 drift"
+[ "$(s130 set_fleet)" = "$W130" ] && [ "$(s130 set_ver)" = "$W130" ] && [ ! -e "$D/pwned130" ] || e130="$e130 override"
+[ "$(s130 set_r2)" = "$W130" ] || e130="$e130 round2"
+[ "$(grep -c 'findings=0 status=FAILED' "$D/o130_bad")" = 2 ] || e130="$e130 refused-hidden"
+[ "$B130" = 2 ] && [ "$OKV130" = 2 ] || e130="$e130 verifier-rc"
+if [ -z "$e130" ]; then
+  ok "L130 모델 이름: 묶음과 검증기의 기본값이 계열마다 같다 · 환경 변수로 바뀐다(셸 글자는 실행되지 않음) · 2차가 1차의 모델을 그대로 쓴다 · 거절된 모델은 실패로 보인다"
+else
+  no "L130 모델 이름" "failed:$e130 · def=$(s130 def_fleet) ver=$(s130 def_ver) · set=$(s130 set_fleet) ver=$(s130 set_ver) r2=$(s130 set_r2) · bad=$B130 good=$OKV130"
+fi
+
 cd / && /bin/rm -rf "$D"
 echo "PASS=$PASS FAIL=$FAIL"
 [ "$FAIL" -eq 0 ] && { echo "FAILED=0"; exit 0; } || { echo "FAILED=1"; exit 1; }
