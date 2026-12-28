@@ -498,12 +498,22 @@ else
 
   : > "$OUT/members.txt"
   /bin/rm -f "$OUT/INTENTIONAL_EMPTY"   # R3 #8: a stale marker from an earlier run must not certify this one
+  /bin/rm -f "$OUT"/mlog_*.txt "$OUT"/mlog2_*.txt
+  # 🟥 멤버는 «병렬로» 돈다. 한 파일에 `>>` 로 같이 붙이면 레코드가 한 줄로 뭉친다 — 기록을 내보내는 것은
+  #    파이썬 `print` 이고, PYTHONUNBUFFERED=1 아래서는 본문과 개행이 **따로** 쓰이기 때문이다(이 컨테이너의
+  #    환경 기본값이다). 그러면 `...status=OKMEMBER family=...` 가 되고, 명부 파서는 레코드를 **줄 끝**에
+  #    앵커하므로 앞 계열이 통째로 사라진다 → `pick_verifier` 가 빈손이 되어 교차검증이 조용히 단일계열로
+  #    내려앉는다(실측 2026-12-28 클린룸: 두 계열 정상 런 6회 중 3회 roster 가 한 계열, coverage=1/2, rc=3).
+  #    멤버마다 **자기 파일**에 쓰고 `wait` 뒤에 순서대로 모은다 — 섞일 자리가 없고 순서도 고정된다.
+  _mi=0
   while IFS='|' read -r fam role cmd; do
     [ -n "${fam:-}" ] || continue
     case "$fam" in \#*) continue ;; esac
-    run_member "$fam" "$role" "$cmd" "$TARGET" "$OUT" >> "$OUT/members.txt" 2>&1 &
+    _mi=$((_mi+1))
+    run_member "$fam" "$role" "$cmd" "$TARGET" "$OUT" > "$OUT/mlog_$_mi.txt" 2>&1 &
   done < "$OUT/fleet.txt"
   wait
+  _k=1; while [ "$_k" -le "$_mi" ]; do cat "$OUT/mlog_$_k.txt" >> "$OUT/members.txt" 2>/dev/null; _k=$((_k+1)); done
 
   cat "$OUT"/part_*.jsonl > "$OUT/findings.jsonl" 2>/dev/null || : > "$OUT/findings.jsonl"
 fi
@@ -529,12 +539,17 @@ if [ "$ROUND2" -eq 1 ]; then
       [ -L "$_p" ] && { echo "finding_fleet: refusing to write through a symlink: $_p" >&2; exit 2; }
     done
     cp "$OUT/findings.jsonl" "$OUT/findings_r1.jsonl"
+    # 라운드 2 도 같은 이유로 멤버별 파일에 쓴다(위 주석) — MEMBER2 레코드와 그 뒤의 `DROPPED:` 줄들이
+    # 여러 번의 print 로 나가므로 섞일 자리가 더 많다.
+    _mj=0
     while IFS='|' read -r fam role cmd; do
       [ -n "${fam:-}" ] || continue
       case "$fam" in \#*) continue ;; esac
-      run_member_r2 "$fam" "$role" "$cmd" "$TARGET" "$OUT" >> "$OUT/members.txt" 2>&1 &
+      _mj=$((_mj+1))
+      run_member_r2 "$fam" "$role" "$cmd" "$TARGET" "$OUT" > "$OUT/mlog2_$_mj.txt" 2>&1 &
     done < "$OUT/fleet.txt"
     wait
+    _k=1; while [ "$_k" -le "$_mj" ]; do cat "$OUT/mlog2_$_k.txt" >> "$OUT/members.txt" 2>/dev/null; _k=$((_k+1)); done
     # 🟥 교체는 **멤버별** 이다. 초판은 all-or-nothing 이었고 결함 둘을 동시에 만들었다
     #    (cross-family, codex 2026-09-10):
     #    ① `[ -s "$(ls part2_*.jsonl | head -1)" ]` 은 **glob 첫 파일만** 봤다. codex 것이 비고
