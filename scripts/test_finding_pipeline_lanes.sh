@@ -2168,29 +2168,62 @@ else
   no "L130 모델 이름" "failed:$e130 · def=$(s130 def_fleet) ver=$(s130 def_ver) · set=$(s130 set_fleet) ver=$(s130 set_ver) r2=$(s130 set_r2) · bad=$B130 good=$OKV130"
 fi
 
-# L131 🟥 병렬 멤버 기록은 «한 줄 = 한 레코드» 여야 한다. 멤버들이 한 파일에 `>>` 로 같이 붙으면 레코드가
-#      뭉치고(`...status=OKMEMBER family=...`), 명부 파서는 레코드를 줄 끝에 앵커하므로 **앞 계열이 통째로
-#      사라진다** — 그러면 정상적인 두 계열 런이 roster 한 계열 · coverage=1/2 · rc=3 으로 내려앉는다.
-#      즉 «교차검증했다» 가 조용히 «못 했다» 로 바뀐다. 이것이 이 스위트가 지키는 실패 방향 그 자체다.
-#      알려진 쌍(2026-12-28 클린룸 실측): 뭉침을 막기 전 두 트리에서 6회 중 3회·4회가 단일계열,
-#      막은 뒤 10회 중 0회. 경합이므로 **반복**으로 잡는다 — PYTHONUNBUFFERED 는 여기서 고정한다
-#      (파이썬이 본문과 개행을 따로 쓰게 만드는 쪽이 이 컨테이너의 환경 기본값이고, 그쪽이 더 잘 드러낸다).
-_ATOM_N=8; _ATOM_BAD=0; _ATOM_WHY=""
-for _ai in $(seq 1 "$_ATOM_N"); do
-  PYTHONUNBUFFERED=1 FH_CODEX_BIN="$D/fake_smart.sh" FH_AGY_BIN="$D/fake_smart.sh" \
-    bash "$PIPE" "$D/tgt.py" --out "$D/pipeA$_ai" --fleet "$D/fleetT.tbl" >"$D/pA$_ai" 2>&1
-  _am=$(/usr/bin/grep -c '^MEMBER ' "$D/pipeA$_ai/fleet/members.txt" 2>/dev/null); _am=${_am:-0}
-  _ar=$(/usr/bin/grep -c . "$D/pipeA$_ai/roster.txt" 2>/dev/null); _ar=${_ar:-0}
-  if [ "$_am" != 2 ] || [ "$_ar" != 2 ]; then
-    _ATOM_BAD=$((_ATOM_BAD+1))
-    [ -n "$_ATOM_WHY" ] || _ATOM_WHY="run $_ai: MEMBER 줄 $_am · roster $_ar · $(/usr/bin/grep -m1 '^PIPELINE ' "$D/pA$_ai")"
-  fi
-done
-if [ "$_ATOM_BAD" -eq 0 ]; then
-  ok "L131 두 계열 병렬 런 ${_ATOM_N}회 모두 MEMBER 레코드 2줄 · 명부 2계열 (기록이 뭉치지 않는다)"
-else
-  no "L131 병렬 멤버 기록 뭉침" "${_ATOM_BAD}/${_ATOM_N} 회가 단일계열로 내려앉았다 — $_ATOM_WHY"
-fi
+# L131 🟥 병렬 멤버 기록은 «한 줄 = 한 레코드» 여야 한다. 두 레코드가 한 줄로 뭉치면 명부 파서가 앞 계열을
+#      통째로 잃고, 정상인 두 계열 런이 단일계열(coverage=1/2 · rc=3)로 내려앉는다.
+#      경합을 운에 맡기지 않는다: 파이썬 print 를 감싸 두 멤버가 **본문을 다 쓴 뒤에야** 개행을 쓰게 한다.
+#      1차(MEMBER)와 2차(MEMBER2)를 한 런에서 같이 본다. 컨트롤 = 표식이 정확히 4개(혼자 끝난 멤버는 alone 표식을 더 남긴다).
+mkdir -p "$D/fault"
+cat > "$D/fault/sitecustomize.py" <<'EOS'
+import builtins, glob, os, sys, time
+_d, _m, _f = os.environ.get("FH_FAULT_DIR"), os.environ.get("FH_FAULT_MODE"), os.environ.get("FAM")
+_p = builtins.print
+def _print(*a, **k):
+    t = str(a[0]).split(" ")[0] if a else ""
+    if not (_d and _f and t in ("MEMBER", "MEMBER2")): return _p(*a, **k)
+    if _m == "cut" and _f != "codex": return _p(*a, **k)
+    sys.stdout.write(str(a[0])); sys.stdout.flush()
+    open(os.path.join(_d, "%s.%s" % (t, _f)), "w").close()
+    if _m == "cut": os._exit(0)
+    e = time.time() + 20
+    while len(glob.glob(os.path.join(_d, t + ".*"))) < 2 and time.time() < e: time.sleep(0.02)
+    if time.time() >= e: open(os.path.join(_d, "alone.%s.%s" % (t, _f)), "w").close()   # 혼자 끝났다 = 안 겹쳤다
+    sys.stdout.write("\n"); sys.stdout.flush()
+builtins.print = _print
+EOS
+run131(){ # $1=mode → $D/p131_$1
+  mkdir -p "$D/mark_$1"
+  PYTHONPATH="$D/fault" FH_FAULT_DIR="$D/mark_$1" FH_FAULT_MODE="$1" FH_CODEX_BIN="$D/fake_smart.sh" FH_AGY_BIN="$D/fake_smart.sh" \
+    bash "$PIPE" "$D/tgt.py" --out "$D/p131_$1" --fleet "$D/fleetT.tbl" --round2 >"$D/s131_$1" 2>&1
+  M131=$(/usr/bin/grep -c '^MEMBER family=[a-z]* role=[a-z]* rc=0 findings=[0-9]* status=[A-Z_]*$' "$D/p131_$1/fleet/members.txt" 2>/dev/null)
+  N131=$(/usr/bin/grep -c '^MEMBER2 family=[a-z]* role=[a-z]* rc=0 findings=[0-9]* self_dropped=[0-9]* status=[A-Z_]*$' "$D/p131_$1/fleet/members.txt" 2>/dev/null)
+  R131=$(/usr/bin/grep -c . "$D/p131_$1/roster.txt" 2>/dev/null)
+  K131=$(ls "$D/mark_$1" 2>/dev/null | wc -l | tr -d ' ')
+}
+run131 overlap
+if [ "$K131" != 4 ]; then no "L131 병렬 멤버 기록 뭉침" "겹침이 만들어지지 않았다(표식 $K131/4) — 미측정(통과 아님)"
+elif [ "$M131" = 2 ] && [ "$N131" = 2 ] && [ "$R131" = 2 ]; then
+  ok "L131 두 멤버의 기록이 겹쳐 쓰여도 1차 2줄 · 2차 2줄 · 명부 2계열"
+else no "L131 병렬 멤버 기록 뭉침" "MEMBER $M131 · MEMBER2 $N131 · roster $R131 (모두 2 기대)"; fi
+# L132 🟥 앞 멤버가 개행을 못 쓰고 끊겨도 뒤 멤버의 기록이 그 줄에 붙지 않는다(모으는 자리의 줄 경계).
+run131 cut
+if [ "$K131" != 2 ]; then no "L132 끊긴 기록의 줄 경계" "끊김이 만들어지지 않았다(표식 $K131/2) — 미측정(통과 아님)"
+elif [ "$M131" = 2 ] && [ "$N131" = 2 ] && [ "$R131" = 2 ]; then
+  ok "L132 앞 멤버의 기록이 개행 없이 끊겨도 명부는 2계열"
+else no "L132 끊긴 기록의 줄 경계" "MEMBER $M131 · MEMBER2 $N131 · roster $R131 (모두 2 기대)"; fi
+# L133 🟥 멤버 기록은 --out 안의 뻔한 이름에 쓰지 않는다: 미리 놓인 링크를 따라가지도, 남의 파일을 지우지도 않는다.
+mkdir -p "$D/o133a" "$D/o133b"; echo keep > "$D/victim133"; echo keep > "$D/o133a/mlog_notes.txt"
+for _n in mlog_1.txt mlog2_1.txt r1_1 r2_1; do ln -s "$D/victim133" "$D/o133b/$_n"; done
+bash "$HERE/finding_fleet.sh" "$D/tgt.py" --out "$D/o133a" --fleet "$D/fleetT.tbl" --r1-only >/dev/null 2>&1; A133=$?
+bash "$HERE/finding_fleet.sh" "$D/tgt.py" --out "$D/o133b" --reuse-r1 "$D/o133a" --round2 >"$D/s133" 2>&1; B133=$?
+if [ "$A133" = 0 ] && [ "$B133" = 0 ] && [ "$(/usr/bin/grep -c '^MEMBER2 ' "$D/o133b/members.txt")" = 2 ] \
+   && [ "$(cat "$D/victim133")" = keep ] && [ "$(cat "$D/o133a/mlog_notes.txt" 2>/dev/null)" = keep ]; then
+  ok "L133a --out 에 미리 있던 링크의 대상과 남의 파일이 그대로다(두 멤버의 2차는 실제로 돌았다)"
+else no "L133a --out 안의 뻔한 이름" "rc=$A133/$B133 victim=$(head -c 60 "$D/victim133") notes=$([ -f "$D/o133a/mlog_notes.txt" ] && echo 있음 || echo 지워짐)"; fi
+mkdir -p "$D/o133c"; ln -s "$D/victim133" "$D/o133c/members.txt"
+bash "$HERE/finding_fleet.sh" "$D/tgt.py" --out "$D/o133c" --fleet "$D/fleetT.tbl" --r1-only >"$D/s133c" 2>&1; C133=$?
+if [ "$C133" = 2 ] && [ "$(cat "$D/victim133")" = keep ] && /usr/bin/grep -q 'refusing to write through a symlink' "$D/s133c"; then
+  ok "L133b members.txt 자리가 링크면 쓰지 않고 거절한다(rc=2)"
+else no "L133b members.txt 링크" "rc=$C133 victim=$(head -c 60 "$D/victim133")"; fi
 
 cd / && /bin/rm -rf "$D"
 echo "PASS=$PASS FAIL=$FAIL"
