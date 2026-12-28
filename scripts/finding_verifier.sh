@@ -20,6 +20,11 @@ set -uo pipefail
 
 CODEX="${FH_CODEX_BIN:-$(command -v codex 2>/dev/null || echo "$HOME/.npm-global/bin/codex")}"
 AGY="${FH_AGY_BIN:-$(command -v agy 2>/dev/null || echo "$HOME/.local/bin/agy")}"
+# Which model each family runs: FH_CODEX_MODEL / FH_GEMINI_MODEL, else the everyday tier of each family as listed on
+# 2026-12-28 (`codex` model picker · `agy models`). Vendors retire names: the former Gemini default was gone from
+# `agy models` and every run of that arm failed. A refused name still fails (no other model is tried); set the
+# variable to a listed one. Same two defaults in finding_fleet.sh (lane L130).
+FH_CODEX_MODEL="${FH_CODEX_MODEL:-gpt-6.2-sol}" FH_GEMINI_MODEL="${FH_GEMINI_MODEL:-gemini-4-hydrogen-high}"
 # Every agy launch goes through the isolation guard (refuses unless FH_AGY_ISOLATION=container|os-user, or
 # no-tools-agent — a tools: [] agent whose every run is checked; see agy_launch_guard.sh).
 AGY_GUARD="$(cd "$(dirname "$0")" && pwd)/agy_launch_guard.sh"
@@ -127,9 +132,9 @@ if ! grep -q "===== FILE: $(basename "$TARGET") =====" "$WORK/prompt.txt"; then
 fi
 
 case "$FAMILY" in
-  codex)  bash "$CODEX_GUARD" "$CODEX" exec --sandbox read-only --skip-git-repo-check -m gpt-6-astra \
+  codex)  bash "$CODEX_GUARD" "$CODEX" exec --sandbox read-only --skip-git-repo-check -m "$FH_CODEX_MODEL" \
             -c model_reasoning_effort="high" < "$WORK/prompt.txt" > "$WORK/raw.txt" 2>"$WORK/err.txt" ;;
-  gemini) bash "$AGY_GUARD" "$AGY" --mode plan --sandbox --model gemini-3.8-flash-high --output-format text --print-timeout 20m \
+  gemini) bash "$AGY_GUARD" "$AGY" --mode plan --sandbox --model "$FH_GEMINI_MODEL" --output-format text --print-timeout 20m \
             -p "$(cat "$WORK/prompt.txt")" < /dev/null > "$WORK/raw.txt" 2>"$WORK/err.txt" ;;
   *) echo "finding_verifier: unknown family '$FAMILY' (codex|gemini)" >&2; exit 2 ;;
 esac
