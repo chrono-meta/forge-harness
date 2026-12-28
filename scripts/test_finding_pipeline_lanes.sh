@@ -2156,7 +2156,7 @@ f130 "$D/r130_set_r2" -u FH_CODEX_MODEL -u FH_GEMINI_MODEL bash "$FLEET" "$D/tgt
 f130 "$D/r130_bad_fleet" FH_CODEX_MODEL=refused FH_GEMINI_MODEL=refused bash "$FLEET" "$D/tgt.py" --out "$D/f130_bad" --r1-only > "$D/o130_bad"
 B130=$(v130 bad FH_CODEX_MODEL=refused FH_GEMINI_MODEL=refused | grep -vc ' rc=0$'); OKV130=$(v130 good FH_CODEX_MODEL=c-one FH_GEMINI_MODEL=g-one | grep -c ' rc=0$')
 W130=$(printf '%s\n' "codex=$ODD130" "gemini=g$ODD130" | sort | tr '\n' '|'); e130=""
-printf '%s' "$(s130 def_fleet)" | grep -qE '^codex=gpt-[^|]+\|gemini=gemini-[^|]+\|$' || e130="$e130 default"
+grep -qE '^codex=gpt-[^|]+\|gemini=gemini-[^|]+\|$' <<<"$(s130 def_fleet)" || e130="$e130 default"
 [ "$(s130 def_fleet)" = "$(s130 def_ver)" ] || e130="$e130 drift"
 [ "$(s130 set_fleet)" = "$W130" ] && [ "$(s130 set_ver)" = "$W130" ] && [ ! -e "$D/pwned130" ] || e130="$e130 override"
 [ "$(s130 set_r2)" = "$W130" ] || e130="$e130 round2"
