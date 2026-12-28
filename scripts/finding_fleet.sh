@@ -34,6 +34,11 @@ CODEX="${FH_CODEX_BIN:-$(command -v codex 2>/dev/null || echo "$HOME/.npm-global
 # A function named agy (exported into this shell) would outrank PATH and fool `command -v`: drop it first.
 unset -f agy codex 2>/dev/null || true
 AGY="${FH_AGY_BIN:-$(command -v agy 2>/dev/null || echo "$HOME/.local/bin/agy")}"
+# Which model each family runs: FH_CODEX_MODEL / FH_GEMINI_MODEL, else the everyday tier of each family as listed on
+# 2026-12-28 (`codex` model picker · `agy models`). Vendors retire names: the former Gemini default was gone from
+# `agy models` and every run of that arm failed. A refused name still fails (no other model is tried); set the
+# variable to a listed one. Same two defaults in finding_verifier.sh (lane L130).
+FH_CODEX_MODEL="${FH_CODEX_MODEL:-gpt-6.2-sol}" FH_GEMINI_MODEL="${FH_GEMINI_MODEL:-gemini-4-hydrogen-high}"
 # Every agy launch goes through the isolation guard (refuses unless FH_AGY_ISOLATION=container|os-user, or
 # no-tools-agent — a tools: [] agent whose every run is checked; see agy_launch_guard.sh).
 # How: a shim named `agy` in a private temp dir is put FIRST on PATH, and the fleet token AGY_BIN
@@ -67,11 +72,12 @@ if [ "$_shim_rc" -ne 3 ] || [ "$_shim_said" -ne 1 ]; then
 fi
 export PATH="$AGY_SHIM_DIR:$PATH"
 
+# The model names go into the table as quoted words, not as variables: fleet.txt is reused by --reuse-r1, and a variable
+# there would let round 2 run another model than round 1 did.
 default_fleet() {
-  cat <<'EOF'
-codex|logic|CODEX_BIN exec --sandbox read-only --skip-git-repo-check -m gpt-6-astra -c model_reasoning_effort="high"
-gemini|security|AGY_BIN --mode plan --sandbox --model gemini-3.8-flash-high --output-format text --print-timeout 20m -p "$(cat PROMPT_FILE)"
-EOF
+  printf 'codex|logic|CODEX_BIN exec --sandbox read-only --skip-git-repo-check -m %q -c model_reasoning_effort="high"\n' "$FH_CODEX_MODEL"
+  # shellcheck disable=SC2016  # $(cat PROMPT_FILE) is expanded later, by the member's eval
+  printf 'gemini|security|AGY_BIN --mode plan --sandbox --model %q --output-format text --print-timeout 20m -p "$(cat PROMPT_FILE)"\n' "$FH_GEMINI_MODEL"
 }
 
 PROMPT_HEAD='You are one reviewer in a parallel fleet. Review the file below for defects in your assigned area.
@@ -521,6 +527,7 @@ R1_TOTAL=$(/usr/bin/wc -l < "$OUT/findings.jsonl" | /usr/bin/tr -d ' ')
 
 # --r1-only: 공유 round-1 을 남기고 여기서 끝낸다. round-2 는 --reuse-r1 로 두 번 갈라 돈다.
 if [ "$R1_ONLY" -eq 1 ]; then
+  /bin/cat "$OUT/members.txt"   # a refused or failed member must be seen here too, not only as r1=0
   echo "FLEET r1-only r1=$R1_TOTAL out=$OUT — reuse with: --reuse-r1 $OUT --round2 | --round2-blind"
   exit 0
 fi
