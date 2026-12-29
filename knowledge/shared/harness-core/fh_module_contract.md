@@ -223,6 +223,25 @@ three things:
    `WINPORT PASS`). That lane covers an unparsable `.py`; the module's non-`.py` refusal has no lane of its own yet —
    exactly the gap this rule closes.
 
+4. **Error inputs get the same exit and a lane each.** Three kinds are not findings either: an input the
+   script cannot decode (binary or invalid text where text is expected), a path it has no permission to open,
+   and an input of the right kind but the wrong shape (bad JSON, a truncated file, a missing field). For each
+   the script exits 2 with one line naming the input and «NOT checked» — never 0 (a silent pass on an
+   unreadable folder) and never 1 (a traceback read as «defect found»). Each gets one lane in the same form as
+   item 3. The permission lane first checks that its fixture really is denied (a privileged runner can still
+   read a `chmod 000` file); if it is not, the lane reports UNMEASURED, not PASS. A verifying script with no
+   lane for one of the three is `UNCALIBRATED` for that kind, and the module's notes say so. Reason: in one batch of five cartridges, a
+   cross-family review found this spot in all five after the builder's own mutation pass — a traceback that
+   exited 1, and a permission-denied folder that exited 0 with no output.
+5. **Run the mutation probe before the cross-family review.** `python3 scripts/mutation_probe.py <script>
+   <lane-suite>` flips comparisons, boundaries and exit codes and reports the mutants the lanes do not notice.
+   Classify each survivor before the review: a missing lane (add it), an equivalent mutant (name why), or
+   accepted (name the residual). The probe does not generate «delete this guard» mutants, so a clean probe
+   does not cover them: delete each guard by hand once and confirm one lane goes red. Reason: in one
+   cartridge batch, 9 of a review round's 16 findings were a guard whose deletion left every lane green. The
+   hand deletion is the step that finds that class; the probe covers flipped comparisons and exit codes.
+   Both run before the review, so its rounds go to what neither can find.
+
 **Prose and role modules** (no verdict, no checking script): name the near-miss kinds and their sentences in the
 SKILL's prose. No exit rule applies.
 
