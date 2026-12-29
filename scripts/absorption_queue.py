@@ -20,6 +20,7 @@ digest 쪽에는 착지 증언(digest_landing_check.sh)이 있지만 결과는 �
   absorption_queue.py add --source <URL|경로|digest:파일> --item "<한 줄>" [--asset <경로> ...]
   absorption_queue.py import-digest <frontier_digest_*.md>   # digest_landing_check.sh --extract 의 후보를 넣는다
   absorption_queue.py close <ID> --status landed|declined|deferred --evidence "<PR#·커밋·사유>"
+  absorption_queue.py close-done <파일> --repo <클론> --note <누가>   # «ID<탭>커밋<탭>사유» 줄마다 landed 로 닫는다(selfdev_loop.sh 가 부름)
   absorption_queue.py list [--open]
   absorption_queue.py summary            # 세션 시작용 한 줄 — 열린 항목이 없거나 파일이 없으면 아무것도 안 찍는다
   absorption_queue.py match "<텍스트>"   # 우리 자산 후보(어휘 선별기 — 열어서 판단)
@@ -32,6 +33,7 @@ import datetime
 import fcntl
 import os
 import re
+import signal
 import subprocess
 import sys
 import tempfile
@@ -139,6 +141,38 @@ def close_row(rows, rid, status, evidence):
         return "%s 는 사유를 적어야 한다 — 받은 값: %r" % (status, evidence)
     hit[0].update(status=status, closed=today(), evidence=evidence)
     return None
+
+
+def on_main(repo, sha):
+    """The full hash when <sha> is a commit on <repo>'s origin/main, else None. A tag or branch of that name is not it."""
+    def git(*a):
+        return subprocess.run(["git", "-C", repo] + list(a), stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+    if not re.fullmatch(r"[0-9a-f]{7,40}", sha):
+        return None
+    full = git("rev-parse", "--verify", "-q", sha + "^{commit}").stdout.strip()
+    if not full.startswith(sha) or git("merge-base", "--is-ancestor", full, "refs/remotes/origin/main").returncode:
+        return None
+    return full
+
+
+def close_done(rows, text, repo, note):
+    """One output line per named row; only an open row with a commit on main and a reason is changed. → (lines, n closed)"""
+    out, n = [], 0
+    for line in text.split("\n"):
+        if not line.strip():
+            continue
+        cells = [clean(c) for c in line.split("\t")]
+        name = "«%s»" % re.sub(r"[^A-Za-z0-9-]", "", cells[0])[:40]
+        hit = [r for r in rows if r["id"] == cells[0]]
+        full = on_main(repo, cells[1].lower()) if len(cells) == 3 else None
+        why = "the line is not «row ID, tab, commit, tab, reason»" if len(cells) != 3 or not all(cells) else \
+              "no such row in the live queue" if not hit else \
+              "the row is already %s" % hit[0]["status"] if hit[0]["status"] != "open" else \
+              "the commit named is not on origin/main" if not full else \
+              close_row(rows, cells[0], "landed", "commit:%s — %s: %s" % (full, note, cells[2]))
+        out.append("queue close REFUSED: %s — %s" % (name, why) if why else "queue row %s closed as landed (commit:%s)" % (cells[0], full[:12]))
+        n += not why
+    return out, n
 
 
 def days_between(a, b):
@@ -304,7 +338,9 @@ def main(argv):
     cmd, rest = argv[0], argv[1:]
     path = qpath()
     lock = None
-    if cmd in ("add", "import-digest", "close"):
+    if cmd in ("add", "import-digest", "close", "close-done"):
+        if cmd == "close-done":
+            signal.alarm(120)   # a held lock or a hung git must not hold up the nightly run that calls this
         # 매일 09:00 잡과 대화 세션이 같은 파일을 읽고-고치고-바꾼다. 잠금 없이는 늦게 쓴 쪽이
         # 먼저 쓴 쪽의 변경을 지운다(codex R1). 잠금은 읽기 전에 잡고 바꾼 뒤에 놓는다.
         try:
@@ -338,6 +374,16 @@ def main(argv):
         if how == "added":
             save(path, rows)
         print("%s %s" % ("추가" if how == "added" else "이미 있음", r["id"]))
+        return 0
+    if cmd == "close-done":
+        if not rest or not os.path.isfile(rest[0]) or not opt("--repo"):
+            print("🟥 close-done 은 파일과 --repo 가 필요하다", file=sys.stderr)
+            return 10
+        with open(rest[0], encoding="utf-8", errors="replace") as f:
+            lines, n = close_done(rows, f.read(), opt("--repo"), opt("--note") or "close-done")
+        if n:
+            save(path, rows)
+        print("\n".join(lines) if lines else "queue close: the hand-off file names no row")
         return 0
     if cmd == "import-digest":
         if not rest or not os.path.isfile(rest[0]):
