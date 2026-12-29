@@ -1165,6 +1165,91 @@ lk_age=$(( $(date +%s) - $(stat -c %Y "$BEX/.sync.lock.d" 2>/dev/null || stat -f
 [ -e "$STUBP/once" ] && [ "$lk_age" -lt 120 ]; chk $? "a run whose start time could not be read still keeps its lock fresh (${lk_age}s)"
 rm -f "$HOLD"; wait "$lk6" 2>/dev/null
 
+echo "── LSN secret-shape notice on the files a sync copies: one hit · one clean · no pattern file (AQ-20261213-1, notice only) ──"
+# The key-shaped token is built at run time so this lane file itself never carries one.
+SN_TOK="$(printf 'AKIA%s' 'QWERTYUIOPASDFGH')"
+new_env lsn1
+printf 'note\nkey = %s\n' "$SN_TOK" > "$HUB/tracks/_meta/sn_hit.md"
+printf 'clean note\nexample AKIAIOSFODNN7EXAMPLE\n' > "$HUB/tracks/_meta/sn_clean.md"
+sn_out="$(MID=lanea run 2>&1)"
+[ -f "$BEX/tracks-meta/sn_hit.md" ]; chk $? "CONTROL: the run copied the matching file anyway (notice, never a block)"
+printf '%s' "$sn_out" | grep -q 'secret-shape notice.*tracks-meta: 1 file(s) matched, 2 of 2 scanned'; chk $? "known-positive: exactly one file reported as matched, both files scanned"
+printf '%s' "$sn_out" | grep -q '^     sn_hit.md$'; chk $? "the matching file is named by path"
+printf '%s' "$sn_out" | grep -q '^     sn_clean.md$'; [ $? -ne 0 ]; chk $? "known-negative: the clean file (public placeholder key only) is not named"
+printf '%s' "$sn_out" | grep -qF "$SN_TOK"; [ $? -ne 0 ]; chk $? "the matched value is never printed"
+sn_out2="$(MID=lanea run 2>&1)"
+printf '%s' "$sn_out2" | grep -q 'secret-shape notice.*matched'; [ $? -ne 0 ]; chk $? "an unchanged file is not scanned again on the next sync (changed files only)"
+new_env lsn2
+printf 'clean note\n' > "$HUB/tracks/_meta/sn_clean2.md"
+sn_out3="$(HOME="$ENV_DIR/home" HUB_DIR="$HUB" BE_DIR="$BEX" FH_MACHINE_ID=lanea bash "$SCRIPT" 2>&1)"
+printf '%s' "$sn_out3" | grep -q 'secret-shape notice → .*tracks-meta: 0 file(s) matched, 1 of 1 scanned'; chk $? "clean-only sync: 0 matched is said only together with how many files were scanned"
+new_env lsn3
+printf 'note\nkey = %s\n' "$SN_TOK" > "$HUB/tracks/_meta/sn_hit3.md"
+sn_out4="$(FH_SYNC_SECRET_PATTERNS="$ENV_DIR/no-such-patterns" HOME="$ENV_DIR/home" HUB_DIR="$HUB" BE_DIR="$BEX" FH_MACHINE_ID=lanea bash "$SCRIPT" 2>&1)"   # not --quiet: a «0 matched» log line must be visible to be refused
+printf '%s' "$sn_out4" | grep -q 'secret-shape notice → .*tracks-meta: UNMEASURED — pattern defaults missing'; chk $? "no pattern file: UNMEASURED with the reason"
+printf '%s' "$sn_out4" | grep -q 'file(s) matched'; [ $? -ne 0 ]; chk $? "no pattern file: no 'N file(s) matched' line (never a 0)"
+[ -f "$BEX/tracks-meta/sn_hit3.md" ]; chk $? "no pattern file: the sync still completed"
+new_env lsn4
+printf 'a\n' > "$HUB/tracks/_meta/sn_a.md"; printf 'b\n' > "$HUB/tracks/_meta/sn_b.md"
+sn_out5="$(FH_SYNC_SECRET_SCAN_MAX=1 MID=lanea run 2>&1)"
+printf '%s' "$sn_out5" | grep -q 'secret-shape notice → .*tracks-meta: UNMEASURED for 1 file(s) past the cap FH_SYNC_SECRET_SCAN_MAX=1'; chk $? "past the scan cap: the unscanned remainder is named UNMEASURED, not folded into 0"
+new_env lsn5
+printf 'a\n' > "$HUB/tracks/_meta/sn_c.md"
+sn_out6="$(FH_SYNC_SECRET_SCAN_MAX=0 HOME="$ENV_DIR/home" HUB_DIR="$HUB" BE_DIR="$BEX" FH_MACHINE_ID=lanea bash "$SCRIPT" 2>&1)"
+printf '%s' "$sn_out6" | grep -q 'tracks-meta: UNMEASURED for 1 file(s) past the cap'; chk $? "cap 0: the one file is named UNMEASURED"
+printf '%s' "$sn_out6" | grep -q 'tracks-meta: 0 file(s) matched'; [ $? -ne 0 ]; chk $? "cap 0: no «0 file(s) matched» line for a scan that read nothing (codex R1)"
+new_env lsn6
+printf 'key = %s\n' "$SN_TOK" > "$HUB/tracks/_meta/$SN_TOK.md"
+sn_out7="$(MID=lanea run 2>&1)"
+printf '%s' "$sn_out7" | grep -q 'tracks-meta: 1 file(s) matched'; chk $? "CONTROL: a file whose own name has a key shape is still counted"
+printf '%s' "$sn_out7" | grep -q '(a path withheld: its name has a key shape)'; chk $? "its name is withheld in the notice"
+printf '%s' "$sn_out7" | grep -F "$SN_TOK" | grep -q 'secret-shape\|^     '; [ $? -ne 0 ]; chk $? "the value does not reach the notice through the file name (codex R1)"
+new_env lsn7
+printf 'key = %s\n' "$SN_TOK" > "$HUB/tracks/_meta/sn_hit7.md"
+# a failing mktemp on PATH: a bad TMPDIR is not portable (macOS mktemp falls back to its own temp dir)
+mkdir -p "$ENV_DIR/stubmk"; printf '#!/bin/sh\nexit 1\n' > "$ENV_DIR/stubmk/mktemp"; chmod +x "$ENV_DIR/stubmk/mktemp"
+sn_out8="$(PATH="$ENV_DIR/stubmk:$PATH" MID=lanea run 2>&1)"; sn_rc8=$?
+printf '%s' "$sn_out8" | grep -q 'tracks-meta: UNMEASURED — mktemp failed'; chk $? "mktemp failure: UNMEASURED with the reason"
+[ "$sn_rc8" -eq 0 ] && [ -f "$BEX/tracks-meta/sn_hit7.md" ]; chk $? "mktemp failure: the sync still completes rc=0 (codex R1)"
+# codex R2 (2026-12-29), one lane per fix:
+# R2-1 the scan reads the COPIED file: an rsync stub copies, then rewrites the SOURCE clean before the notice runs
+new_env lsn8
+printf 'key = %s\n' "$SN_TOK" > "$HUB/tracks/_meta/sn_toctou.md"
+mkdir -p "$ENV_DIR/stubrs"; REALRS="$(command -v rsync)"
+printf '#!/bin/sh\n"%s" "$@"; rc=$?\nif [ ! -e "%s/once" ] && [ -f "%s/tracks/_meta/sn_toctou.md" ]; then : > "%s/once"; printf "clean\\n" > "%s/tracks/_meta/sn_toctou.md"; fi\nexit $rc\n' \
+  "$REALRS" "$ENV_DIR/stubrs" "$HUB" "$ENV_DIR/stubrs" "$HUB" > "$ENV_DIR/stubrs/rsync"; chmod +x "$ENV_DIR/stubrs/rsync"
+sn_o9="$(PATH="$ENV_DIR/stubrs:$PATH" MID=lanea run 2>&1)"
+[ -e "$ENV_DIR/stubrs/once" ] && grep -qF "$SN_TOK" "$BEX/tracks-meta/sn_toctou.md"; chk $? "CONTROL: the stub ran and the copied file holds the key while the source is clean"
+printf '%s' "$sn_o9" | grep -q 'tracks-meta: 1 file(s) matched'; chk $? "R2-1: the notice reports the key in the copied file, not the rewritten source"
+# R2-2 a file named exactly «-» is a file, not stdin
+new_env lsn9
+printf 'key = %s\n' "$SN_TOK" > "$HUB/tracks/_meta/-"
+sn_o10="$(MID=lanea run 2>&1 </dev/null)"
+printf '%s' "$sn_o10" | grep -q 'tracks-meta: 1 file(s) matched'; chk $? "R2-2: a file named - is scanned as a file"
+# R2-3 no rsync and stderr closed: the notice must not end the sync
+new_env lsn10
+printf 'note\n' > "$HUB/tracks/_meta/sn_tar.md"
+NORS="$ENV_DIR/norsync"; mkdir -p "$NORS"
+for _d in /bin /usr/bin /usr/sbin /sbin; do for _f in "$_d"/*; do _b="${_f##*/}"; [ "$_b" = rsync ] || [ -e "$NORS/$_b" ] || ln -s "$_f" "$NORS/$_b" 2>/dev/null; done; done
+if PATH="$NORS" command -v rsync >/dev/null 2>&1; then
+  unm "R2-3: could not build a PATH without rsync"
+else
+  ( PATH="$NORS" HOME="$ENV_DIR/home" HUB_DIR="$HUB" BE_DIR="$BEX" FH_MACHINE_ID=lanea "$NORS/bash" "$SCRIPT" --quiet >/dev/null 2>&- ); sn_rc11=$?
+  [ "$sn_rc11" -eq 0 ] && [ -f "$BEX/tracks-meta/sn_tar.md" ]; chk $? "R2-3: no rsync + closed stderr: the tar-fallback sync still completes rc=0 (rc=$sn_rc11)"
+fi
+# R2-4 a non-ASCII name under LC_ALL=C (openrsync and rsync print it as \#ooo escapes)
+new_env lsn11
+SN_KO="$(printf '\355\225\234_hit.md')"
+printf 'key = %s\n' "$SN_TOK" > "$HUB/tracks/_meta/$SN_KO"
+sn_o12="$(LC_ALL=C MID=lanea run 2>&1)"
+printf '%s' "$sn_o12" | grep -q 'tracks-meta: 1 file(s) matched'; chk $? "R2-4: a non-ASCII file name is decoded and scanned"
+printf '%s' "$sn_o12" | grep -q 'UNMEASURED'; [ $? -ne 0 ]; chk $? "R2-4: and nothing is left UNMEASURED for it"
+# R2-5 a cap written with a leading zero is decimal
+new_env lsn12
+printf 'key = %s\n' "$SN_TOK" > "$HUB/tracks/_meta/sn_cap08.md"
+sn_o13="$(FH_SYNC_SECRET_SCAN_MAX=08 MID=lanea run 2>&1)"
+printf '%s' "$sn_o13" | grep -q 'tracks-meta: 1 file(s) matched, 1 of 1 scanned'; chk $? "R2-5: FH_SYNC_SECRET_SCAN_MAX=08 is read as 8"
+
 if [ "$UNM" -gt 0 ]; then echo "════ lanes: $PASS passed · $FAIL failed · $UNM unmeasured (위 ⚪ 줄이 이름을 댄다) ════"
 else echo "════ lanes: $PASS passed · $FAIL failed ════"; fi
 [ "$FAIL" -eq 0 ]
