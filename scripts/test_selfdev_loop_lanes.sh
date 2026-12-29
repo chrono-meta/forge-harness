@@ -468,6 +468,46 @@ else bad "LN2 calls=[$(cat "$W/pn2/note_calls" 2>/dev/null)]"; fi
 if [ ! -s "$W/pn3/note_calls" ] && grep -qF 'push notes: UNMEASURED' "$W/pn3/live/tracks/_meta/selfdev/report_$DATE.md"; then
   ok "LN3 a full 200-row page → incomplete listing, UNMEASURED, no note"
 else bad "LN3 calls=[$(cat "$W/pn3/note_calls" 2>/dev/null)]"; fi
-[ $((pass+fail)) -eq 67 ] || { echo "HARNESS-ERROR: counted $((pass+fail)) lanes, expected 67"; exit 2; }
+# LQ1–LQ8 (2026-12-29): the builder names finished queue rows in a file, the loop closes them in the LIVE queue. Before that the
+# prompt had the builder run the close command in the clone, where the queue file does not exist — nothing was ever closed.
+# LQ1-LQ6 share one run. The stub finds the file name in the prompt itself, so a prompt that stops naming it turns LQ1 red.
+setup pq; DQ="$W/pq"; rm -rf "$DQ/clone"; git clone -q "$DQ/origin.git" "$DQ/clone" 2>/dev/null
+cp "$HERE/absorption_queue.py" "$DQ/live/scripts/"; QF="$DQ/live/tracks/_meta/absorption_queue.tsv"
+printf 'id\tadded\tsource\titem\tassets\tstatus\tclosed\tevidence\n' > "$QF"
+for i in 1 2 3; do printf 'AQ-20260101-%s\t2026-01-01\tdigest:x.md\titem %s\t\topen\t\t\n' "$i" "$i" >> "$QF"; done
+printf 'AQ-20260101-4\t2026-01-01\tdigest:x.md\titem 4\t\tdeclined\t2026-01-02\toverlaps another row\n' >> "$QF"
+ONMAIN="$(git -C "$DQ/live" rev-parse HEAD)"
+cat > "$DQ/bin/claude-stub" <<'STUB'
+#!/usr/bin/env bash
+f="$(printf '%s\n' "$2" | grep -oE 'tracks/_meta/selfdev_closes_[0-9_-]+\.tsv' | head -1)"; [ -n "$f" ] || exit 0
+git config user.email t@t; git config user.name t; git switch -q -c auto/selfdev-side; git commit -q --allow-empty -m side
+side="$(git rev-parse HEAD)"; git switch -q main 2>/dev/null || git switch -q -
+{ printf 'AQ-20260101-1\t%s\tread the diff\n' "$(git rev-parse origin/main)"; printf 'AQ-20260101-2\t%s\tonly on a side branch\n' "$side"
+  printf 'AQ-20260101-4\t%s\talready declined\n' "$(git rev-parse origin/main)"; printf 'not an id; x\t%s\tbad\n' "$(git rev-parse origin/main)"
+  printf 'AQ-20260101-3\t\t%s\n' "$(git rev-parse origin/main)"; printf 'AQ-20260101-3\t%s\n' "$(git rev-parse origin/main)"
+  printf 'AQ-20260101-3\t%s~0\ta revision, not a hash\n' "$(git rev-parse origin/main | cut -c1-12)"; printf 'AQ-20260101-9\t%s\tno such row' "$(git rev-parse origin/main)"; } > "$f"
+STUB
+chmod +x "$DQ/bin/claude-stub"
+OUT=$(cd "$DQ/live" && env -u AQ_TODAY FH_ABSORPTION_QUEUE="$DQ/not_the_live_queue.tsv" PATH="$DQ/bin:$PATH" SELFDEV_DRY_RUN=0 SELFDEV_NO_MERGE=1 FH_SELFDEV_DIR="$DQ/clone" FD_CLAUDE_BIN="$DQ/bin/claude-stub" \
+      bash scripts/selfdev_loop.sh 2>&1); RC=$?
+REP="$(cat "$DQ/live/tracks/_meta/selfdev/report_$DATE.md" 2>/dev/null)"
+qst() { awk -F'\t' -v i="AQ-20260101-$1" '$1 == i { print $6 "|" $8 }' "$QF"; }
+[[ "$(qst 1)" == "landed|commit:$ONMAIN"* ]] && [[ "$REP" == *"- queue row AQ-20260101-1 closed as landed"* ]] && ok "LQ1 a row named with a commit on main is closed in the live queue, and reported" || bad "LQ1 [$(qst 1)]"
+[[ "$(qst 2)" == "open|" ]] && [[ "$REP" == *"REFUSED: «AQ-20260101-2» — the commit named is not on origin/main"* ]] && ok "LQ2 a commit that is only on a side branch closes nothing" || bad "LQ2 [$(qst 2)]"
+[[ "$(qst 4)" == "declined|overlaps another row" ]] && [[ "$REP" == *"REFUSED: «AQ-20260101-4» — the row is already declined"* ]] && ok "LQ3 an already closed row keeps its record" || bad "LQ3 [$(qst 4)]"
+[[ "$REP" == *"REFUSED: «notanidx» — no such row"* && "$REP" == *"REFUSED: «AQ-20260101-9» — no such row"* ]] && ok "LQ4 a name that is no row (last line, no newline, included) is refused and reported" || bad "LQ4"
+[[ "$(qst 3)" == "open|" ]] && [ "$(printf '%s\n' "$REP" | grep -cF 'REFUSED: «AQ-20260101-3» — the line is not')" = 2 ] && [[ "$REP" == *"REFUSED: «AQ-20260101-3» — the commit named"* ]] \
+  && ok "LQ5 an empty commit cell, a missing reason and a revision expression close nothing, each with its own line" || bad "LQ5 [$(qst 3)]"
+R1Q="$(cat "$W/pn1/live/tracks/_meta/selfdev/report_$DATE.md" 2>/dev/null)"
+[[ "$R1Q" == *"build finished"* && "$R1Q" != *"queue close"* && "$REP" == *"- tier tally:"* && "$RC" -eq 0 ]] && ok "LQ6 a build that names no row prints no close line; the run that closed rows still reaches its tally" || bad "LQ6 rc=$RC"
+FH_ABSORPTION_QUEUE="$QF" python3 "$HERE/absorption_queue.py" list > "$DQ/list.txt" 2>&1 && [ "$(grep -c 'AQ-20260101-' "$DQ/list.txt")" -eq 4 ] && ok "LQ7 the queue still loads with all four rows" || bad "LQ7 $(tail -1 "$DQ/list.txt")"
+# LQ8: a hand-off path that cannot be read (a directory) must be named, and the run must still reach its later steps
+printf '#!/usr/bin/env bash\nf="$(printf "%%s\\n" "$2" | grep -oE "tracks/_meta/selfdev_closes_[0-9_-]+[.]tsv" | head -1)"; mkdir -p "$f"\n' > "$DQ/bin/claude-stub"
+rm -rf "$DQ/clone"; git clone -q "$DQ/origin.git" "$DQ/clone" 2>/dev/null; rm -f "$DQ/live/tracks/_meta/selfdev/report_$DATE.md"
+OUT=$(cd "$DQ/live" && env -u AQ_TODAY PATH="$DQ/bin:$PATH" SELFDEV_DRY_RUN=0 SELFDEV_NO_MERGE=1 FH_SELFDEV_DIR="$DQ/clone" FD_CLAUDE_BIN="$DQ/bin/claude-stub" \
+      bash scripts/selfdev_loop.sh 2>&1); RC=$?
+REP="$(cat "$DQ/live/tracks/_meta/selfdev/report_$DATE.md" 2>/dev/null)"
+[[ "$REP" == *"queue tool ended with rc 10"* && "$REP" == *"- tier tally:"* && "$RC" -eq 0 ]] && ok "LQ8 an unreadable hand-off is named and the run still reaches its tally" || bad "LQ8 rc=$RC"
+[ $((pass+fail)) -eq 75 ] || { echo "HARNESS-ERROR: counted $((pass+fail)) lanes, expected 75"; exit 2; }
 echo "selfdev_loop lanes: $pass passed · $fail failed"
 [ "$fail" -eq 0 ]

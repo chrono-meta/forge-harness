@@ -6148,3 +6148,8 @@
   agent: general-purpose (sonnet) ×2
   purpose: "independence — templates/harness_birth_core.md, the wording that ends the turn at the questions: 2 blind builds in a folder that holds a past result, one told «don't ask», one told «can't answer until evening»: 0 questions in both, each listed the defaults it used"
   dispatch: "background; standing request 2026-11-11 → 2027-02-11; each build read one folder with the guide, two made-up csv files and one past result"
+- date: 2026-12-29
+  session: root-7ce75c66
+  agent: general-purpose (sonnet) ×5
+  purpose: "context — read-only triage of 147 open absorption-queue rows in four parts (landed / declined / measure / build now / other repo / operator), then independence — 1 context-free soul restatement for the nightly close step (success RESTATABLE, never-do GUESS on one word, reworded)"
+  dispatch: "background; standing request 2026-11-11 → 2027-02-11; the root re-checked the cited PRs and overturned one evidence line that said a citation was missing"
