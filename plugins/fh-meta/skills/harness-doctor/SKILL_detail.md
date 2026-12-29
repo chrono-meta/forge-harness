@@ -85,13 +85,47 @@ latest_sim=$(ls -1t tracks/_meta/sim_*.md 2>/dev/null | head -1)
 
 #### 4-1. Broken File References
 
+Reads CLAUDE.md, and CLAUDE.local.md when it exists. Report only — nothing is fixed.
+
 ```bash
-grep -oE '`[./][^`]+`' CLAUDE.md 2>/dev/null | tr -d '`' \
-  | grep -vE '\*|[[:space:]]|^/[^/]+$' \
-  | sort -u | while read p; do
-      [ -e "$p" ] && echo "OK: $p" || echo "BROKEN: $p"
-    done
+for f in CLAUDE.md CLAUDE.local.md; do
+  [ -f "$f" ] || continue
+  grep -oE '`[^`[:space:]]*/[^`[:space:]]*`' "$f" 2>/dev/null | tr -d '`' \
+    | grep -vE '\*|[{}<>]|://|^/[^/]+$|^~' \
+    | sort -u | while read -r p; do
+        case "$p" in */) ;; *) case "${p##*/}" in ?*.?*) ;; *) continue ;; esac ;; esac
+        case "$p" in
+          /*) ;;                                   # absolute: checked as written, as before
+          *) seg="${p#./}"; seg="${seg%%/*}"
+             [ -d "$seg" ] || continue ;;          # first segment is not a dir here: not this repo's path
+        esac
+        [ -e "$p" ] && echo "OK: $f: $p" || echo "BROKEN: $f: $p"
+      done
+done
 ```
+
+What it checks, and why each filter is there:
+- A backtick span with a `/` and no space: `.claude/…`, `./…`, and dir-relative `scripts/…` · `knowledge/…`.
+  The earlier pattern took only spans starting with `.` or `/`. On this repo's CLAUDE.md (2026-12-29) it
+  matched 22 spans, of which one was a path; the slash commands and sentence fragments between two
+  backticks made up the rest, and the 24 `scripts/…` · `knowledge/…` · `templates/…` paths were never checked.
+- Skipped: globs (`*`), placeholders (`{date}`, `<repo>`), URLs, bare slash commands (`/goal`), home paths (`~/…`).
+- A path must end in `/` or name a file with an extension. That drops repo slugs (`owner/repo`) and
+  directory words without a slash (`.claude/agents` as a concept).
+- A relative path's first segment must be a directory at the repo root. A path into another store
+  (`other-store/INDEX.md`, `handoff/`) is not this repo's to check; it is skipped, not reported.
+  Absolute paths are checked as written, as the earlier pattern did.
+- Not caught: references under a top-level directory that was itself renamed or deleted — the first-segment
+  filter skips them, and they are not reported at all.
+
+Measured on 2026-12-29, the operator checkout: 34 paths checked (24 CLAUDE.md · 10 CLAUDE.local.md),
+0 BROKEN. Before the last two filters CLAUDE.local.md gave 12 BROKEN, all of them paths into the
+companion store or repo slugs. Known pair: a temp folder whose CLAUDE.md names `scripts/no_such_file.sh`,
+`knowledge/gone/` and `/nonexistent-dir-xyz/removed.md` and whose CLAUDE.local.md names
+`scripts/also_gone.py` reports those four BROKEN, the one real file OK, and `other-store/INDEX.md` not at all.
+A fresh clone reports the gitignored `tracks/_meta/…` paths as BROKEN; they exist only in a live checkout.
+Not covered: a path written inside a command span (`bash templates/predelete_check.sh <repo>`), and paths
+in prose without backticks.
 
 #### 4-2. Stale Rules Detection
 
