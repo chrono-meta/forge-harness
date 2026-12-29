@@ -823,6 +823,89 @@ stamp_banner_keep_mtime() {
   return 0
 }
 
+# ── Secret-shape notice (AQ-20261213-1) — NOTICE ONLY, never blocks, never prints a value ───────
+# The files a directory sync copies (rsync's own change list) are matched against the HIGH rows of
+# the committed public-surface defaults (key shapes only: private-key headers, cloud/vcs/chat/LLM
+# API keys). The operator override is deliberately NOT loaded: it carries the company and companion
+# literals, and those belong in the companion store by design — matching them here would make every
+# sync a wall of expected hits.
+# What it says, and only this: how many files matched and their paths. A matched token stays in
+# memory; no line of output carries it.
+# Degrade: no pattern file, a partial pattern set, no rsync (the tar fallback has no change list),
+# a failed dry run or an unreadable file → it says UNMEASURED and why. It never says 0 for a scan
+# that did not run. Cost: no extra walk — the grep reads only the files the transfer copied, capped at
+# FH_SYNC_SECRET_SCAN_MAX (default 2000); past the cap the rest are named UNMEASURED. The notice
+# lands right after each copy, not before it — it blocks nothing, so the order changes what is said,
+# not what is copied.
+# NAMED RESIDUALS: the cap bounds the file count, not bytes — a large copied file is read in full once
+# more; a path containing a newline or a TAB is mis-split; placeholder tokens are dropped
+# by the same anchored list the publish gate uses (psa_scan_lib.sh PSA_PLACEHOLDER), so a real key
+# that happens to equal one of those literals is not reported.
+_SN_RE=""; _SN_WHY=""; _SN_LOADED=0
+_sn_load() {
+  [ "$_SN_LOADED" = 1 ] && return 0
+  _SN_LOADED=1
+  local _lib _def
+  _lib="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/psa_scan_lib.sh"
+  _def="${FH_SYNC_SECRET_PATTERNS:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/.claude/rules/.public-surface-patterns.defaults}"
+  if [ ! -r "$_lib" ]; then _SN_WHY="psa_scan_lib.sh not found next to this script"; return 0; fi
+  # shellcheck disable=SC1090
+  . "$_lib" || { _SN_WHY="psa_scan_lib.sh failed to load"; return 0; }
+  psa_load "$_def" "/nonexistent/sync-secret-notice-no-override" >/dev/null 2>&1 || true
+  if [ "${PSA_DEFAULTS_OK:-0}" != 1 ]; then _SN_WHY="pattern defaults missing or unreadable ($_def)"; return 0; fi
+  case "${PSA_BAD_ROWS:-0}" in 0) ;; *) _SN_WHY="${PSA_BAD_ROWS} pattern row(s) unusable — partial set"; return 0 ;; esac
+  _SN_RE="$(printf '%s\n' "$PSA_STREAM" | awk -F'\t' '$1=="HIGH" && NF>=2 {print $2}' | paste -sd'|' - || true)"
+  [ -n "$_SN_RE" ] || _SN_WHY="no HIGH rows in the pattern defaults"
+  return 0
+}
+# _secret_notice <src_root> <dst_label>   (stdin: paths relative to src_root, one per line)
+# Every failure inside ends in an UNMEASURED line and return 0: a notice must never stop the sync.
+_secret_notice() {
+  local root="$1" label="$2" list n hits errs k cap errf picked ok
+  _sn_load
+  if [ -z "$_SN_RE" ]; then
+    echo "[sync-to-be] 🔑 secret-shape notice → $label: UNMEASURED — ${_SN_WHY:-not loaded} (not 0)" >&2
+    return 0
+  fi
+  list="$(grep -v '^$' || true)"
+  [ -n "$list" ] || { log "secret-shape notice → $label: nothing copied, nothing to scan"; return 0; }
+  n="$(printf '%s\n' "$list" | grep -c . || true)"
+  cap="${FH_SYNC_SECRET_SCAN_MAX:-2000}"
+  case "$cap" in ''|*[!0-9]*) cap=2000 ;; esac
+  errf="$(mktemp 2>/dev/null)" || errf=""
+  if [ -z "$errf" ]; then
+    echo "[sync-to-be] 🔑 secret-shape notice → $label: UNMEASURED — mktemp failed, $n file(s) not scanned (not 0)" >&2
+    return 0
+  fi
+  picked=$(( n < cap ? n : cap ))
+  if [ "$picked" -gt 0 ]; then
+    hits="$(cd "$root" && printf '%s\n' "$list" | head -n "$cap" | tr '\n' '\0' \
+            | LC_ALL=C xargs -0 grep -aoHE --null -e "$_SN_RE" -- 2>"$errf" \
+            | LC_ALL=C tr '\0' '\t' | while IFS=$'\t' read -r p tok; do
+                [[ "$tok" =~ $PSA_PLACEHOLDER ]] || printf '%s\n' "$p"
+              done | LC_ALL=C sort -u)" || true
+  else
+    hits=""
+  fi
+  errs="$(grep -c . "$errf" 2>/dev/null || true)"; rm -f "$errf" 2>/dev/null || true
+  ok=$(( picked - ${errs:-0} )); [ "$ok" -lt 0 ] && ok=0
+  k="$(printf '%s' "$hits" | grep -c . || true)"
+  if [ "${k:-0}" -gt 0 ]; then
+    echo "[sync-to-be] 🔑 secret-shape notice (HIGH · not blocking · values not shown) → $label: $k file(s) matched, $ok of $n scanned" >&2
+    # a path whose own name has a key shape would print the value: withhold that name
+    printf '%s\n' "$hits" | sed -n '1,20p' | while IFS= read -r p; do
+      if printf '%s' "$p" | LC_ALL=C grep -qE -e "$_SN_RE"; then echo "     (a path withheld: its name has a key shape)"
+      else printf '     %s\n' "$p"; fi
+    done >&2
+    [ "$k" -gt 20 ] && echo "     … and $((k - 20)) more" >&2
+  elif [ "$ok" -gt 0 ]; then
+    log "secret-shape notice → $label: 0 file(s) matched, $ok of $n scanned"
+  fi
+  [ "$n" -gt "$picked" ] && echo "[sync-to-be] 🔑 secret-shape notice → $label: UNMEASURED for $((n - picked)) file(s) past the cap FH_SYNC_SECRET_SCAN_MAX=$cap (not 0)" >&2
+  [ "${errs:-0}" -gt 0 ] && echo "[sync-to-be] 🔑 secret-shape notice → $label: UNMEASURED for $errs file(s) grep could not read (not 0)" >&2
+  return 0
+}
+
 sync_dir() {
   local src="$1" dst="$2"
   [ -d "$src" ] || { log "skip (no source): $src"; return 0; }
@@ -858,6 +941,10 @@ sync_dir() {
     for e in "${SYNC_EXCLUDES[@]}"; do rex+=("--exclude=$e"); done
     local rsrc=0
     out=$(rsync -a --itemize-changes "$src/" "$dst/" "${rex[@]}") || rsrc=$?
+    # secret-shape notice over exactly the files this transfer listed (AQ-20261213-1). It reads the
+    # transfer's own change list instead of a pre-copy dry run: the notice blocks nothing, and a dry
+    # run would walk the tree a second time (tracks/ held 933k files on the operator node, 2026-12-29).
+    printf '%s\n' "$out" | awk '/^[>c]f/ { sub(/^[^ ]+ /, ""); print }' | _secret_notice "$src" "$dst" || true
     n=$(printf '%s\n' "$out" | grep -c '^[>c]' || true)
     TOTAL=$((TOTAL + n))
     [ "$n" -eq 0 ] || log "$n file(s) synced → $dst"
@@ -880,6 +967,7 @@ sync_dir() {
     #    **어느 PR 에도 안 실린 채** 남아 있었다(peer 가 2026-09-17 에 실측으로 잡았다).
     #    ⚠️ 슬래시를 벗긴다: rsync 는 `logs/` 를 디렉터리로 읽지만 tar 는 `logs` 를 원한다.
     #    그 표기 차이가 «손으로 다시 적은» 원래 이유이고, 변환 한 줄이 그 이유를 없앤다.
+    echo "[sync-to-be] 🔑 secret-shape notice → $dst: UNMEASURED — no rsync, the tar fallback has no change list (not 0)" >&2
     tex=(); for e in "${SYNC_EXCLUDES[@]}"; do tex+=("--exclude=${e%/}"); done
     # 🟥 이 경로도 bare 창을 기록한다. tar 는 미러 파일을 **배너 없는 소스 내용으로 덮어쓰고**
     #    배너는 그 뒤 stamp_banner 가 다시 찍는다 — 그 사이에 런이 끝나면 디렉터리가 bare 로 남는다.
@@ -927,11 +1015,13 @@ sync_file() {
   if [ "$HAVE_RSYNC" -eq 1 ]; then
     local out n
     out=$(rsync -a --itemize-changes "$src" "$dstdir/") || true
+    printf '%s\n' "$out" | awk '/^[>c]f/ { sub(/^[^ ]+ /, ""); print }' | _secret_notice "$(dirname "$src")" "$dstdir" || true
     n=$(printf '%s\n' "$out" | grep -c '^[>c]' || true)
     TOTAL=$((TOTAL + n))
     [ "$n" -eq 0 ] || log "synced $(basename "$src") → $dstdir"
   else
     if cp -p "$src" "$dstdir/"; then
+      basename "$src" | _secret_notice "$(dirname "$src")" "$dstdir" || true
       DIRTY=1; log "copied (cp mode) $(basename "$src") → $dstdir"
     else
       log "copy failed (cp mode) $(basename "$src") → $dstdir"
