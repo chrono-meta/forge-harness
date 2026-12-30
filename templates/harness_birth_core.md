@@ -32,7 +32,7 @@ ask, that nobody will be there to answer, or that you should finish without them
 choice you made as what you decided and why, name what is still unconfirmed or disputed (§2, §3)
 without asking about it, and leave it to the person to object. A go-ahead that §4 needs is still asked
 for. Write what they said into the harness as standing wishes, and check each new result against that
-list before handing it over. When they correct the form later, add it to the list and ask in the same
+list before handing it over. When they correct the form later for good, add it to the list and ask in the same
 reply whether there is anything else of that kind.
 
 ## 2. When unsure
@@ -59,14 +59,26 @@ and what or who would settle it — the newest file does not settle it by itself
   what is still unconfirmed, and do not ask again when the user does not know.
 - **The check**: review each input as a normal task **without opening `expected.md`**, write the
   result to `calibration/runs/<date>.md`, then compare with `expected.md` and note match / mismatch.
-  Run it once right after the harness is built, again after the rules change, and before trusting
-  the harness on a new kind of input. A mismatch with a confirmed answer means fix the rules, not the
-  answer. An unconfirmed answer is no reason by itself to change a rule — note the disagreement.
+  Run it once right after the harness is built, and before trusting the harness on a new kind of
+  input. A mismatch with a confirmed answer means fix the rules, not the answer. An unconfirmed answer
+  is no reason by itself to change a rule — note the disagreement.
+- **After a rule edit, repeat the check only if the edit changes how a value or a verdict is decided**:
+  what counts, how it is worked out or rounded, what gets marked, how serious a finding is. Then put
+  the `UNCALIBRATED` line back first, finish the result the person is waiting for (if any) under §5, and
+  repeat the check after it, for each input whose result could differ under the old or the new rule; if
+  unsure, for both. An input you skip keeps the match it had, if it had one.
+- **A wish about form does not need the check**: order, title, wording, how a date or a unit is written.
+  Put it on the list of wishes (§1) and check the result against that list. If a value is
+  only shown differently (minutes for hours), check the shown value against its source; a change to how
+  it is worked out or rounded is a rule edit as above. An instruction for one occasion goes into that one
+  result only, not into the rules or the wishes; if it changes how a value is decided, say so in the
+  reply. Write this point and the one before it into the new harness.
 - `calibration/verdict_log.md` — one line per finding in real use: accepted / rejected / unclear by
   the author. When the same kind of finding keeps being rejected, revisit that rule.
-- Until the **current** rules have been run on a confirmed pair and matched, the top of the
-  CLAUDE.md says `UNCALIBRATED — <what is missing>`. A rule change or a new kind of input puts that
-  line back until the check passes again — an old match does not carry over.
+- Until the **current** rules have matched on both confirmed examples, the top of the CLAUDE.md says
+  `UNCALIBRATED — <what is missing>`. An edit that changes how a value or a verdict is decided, or a new
+  kind of input, puts that line back until the check passes again. An old match carries over only for
+  an example the edit cannot affect.
 
 ## 4. Irreversible edges
 List the actions in this domain that cannot be taken back (publish, send, share, post, delete,
