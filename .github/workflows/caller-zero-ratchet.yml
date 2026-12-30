@@ -49,7 +49,7 @@ jobs:
       # FH_RATCHET_REQUIRE_BASE the next step COMPUTES (it is no longer hardcoded to '1' here: the
       # step emits require=1 whenever it found a base, and require=0 only in the one case where no
       # earlier commit exists at all, which it announces with a ::warning::).
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
 

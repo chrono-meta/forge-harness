@@ -59,7 +59,7 @@ jobs:
     # selection or earlier, NOT in the absence-keyword regex. Next measurement is a linux
     # reproduction, not another guess.
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           # fetch-depth: 0 is load-bearing (downstream report 2026-10-27): the pipefail class-lock delta in selfcheck diffs
           # against merge-base(HEAD, origin/main). A shallow checkout has no origin/main, so the lock could
