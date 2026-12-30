@@ -53,6 +53,7 @@
 # Exit:   3 = refused, agy was not started · 2 = usage · 4 = no-tools-agent run voided (stdout empty)
 #         · otherwise agy's own exit code
 set -uo pipefail
+unset CDPATH
 [ $# -ge 1 ] || { echo "usage: agy_launch_guard.sh <agy-binary> [agy arguments...]" >&2; exit 2; }
 case "${FH_AGY_ISOLATION-}" in
   container|os-user) exec "$@" ;;

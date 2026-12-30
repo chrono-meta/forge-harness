@@ -37,6 +37,7 @@
 #
 # FH_AGY_BOX   the box (default ~/.fh-agy-box; keep it: the sign-in lives there)        FH_AGY_BIN   agy (default: from PATH)
 # Exit: 0 ok · 1 something could not be brought back · 2 usage · 3 refused, agy not started · otherwise agy's own exit code
+# (agy's 2 and 3 become 1, so that 2 and 3 always mean «agy was not started»)
 set -uo pipefail
 unset CDPATH
 no() { echo "AGY-WALL-REFUSED: $1 — agy was not started." >&2; exit 3; }
@@ -64,7 +65,12 @@ case "$box$agy" in *[\"\\*?[]*|*$'\n'*) no "a path carries a quote, a backslash,
 case "$box/" in /Users/*|/private/tmp/*) ;; *) no "the box must lie under /Users or /private/tmp, where the wall is closed" ;; esac
 H="$box/home"; W="$(mkdir -p "$H/Library/Preferences" "$H/Library/Keychains" "$box/runs" "$box/outside" && mktemp -d "$box/runs/run.XXXXXX")" || no "the box cannot be written"
 S="$(mktemp -d "$box/outside/s.XXXXXX")" || no "the box cannot be written"     # the wall's own files, out of agy's reach
-trap 'rm -rf "$W" "$S"' EXIT
+alone=""; trap 'chmod -R u+rwX "$W" 2>/dev/null; rm -rf "$W" "$S"; [ -z "$alone" ] || rmdir "$alone"' EXIT
+# A sign-in replaces the box's home, so it and a run keep out of each other's way: each first shows itself, then looks for the other.
+if [ "$task" = login ]; then
+  mkdir "$box/signing-in" 2>/dev/null || no "another sign-in is under way, or one broke off (then remove $box/signing-in)"; alone="$box/signing-in"
+  [ "$(ls "$box/runs" | wc -l | tr -d ' ')" = 1 ] || no "another run uses this box, or one broke off (see $box/runs)"
+else [ ! -e "$box/signing-in" ] || no "a sign-in is under way, or one broke off (then remove $box/signing-in)"; fi
 mkdir "$W/tmp" "$S/in" || no "the run's folder cannot be written"
 # a hard link in the box's home would open the file behind it: refuse one whose other names are not all in there as well
 hl="$(find "$H" ! -type d -links +1 -exec stat -f '%i %l' {} + 2>"$S/err")"; [ ! -s "$S/err" ] || no "the box's home cannot be searched"
@@ -165,32 +171,37 @@ done
 
 # ---- the run. --dangerously-skip-permissions: nobody is there to answer agy's questions; the wall, not the question, is what holds here.
 touch "$S/start" || no "the start cannot be noted"; sleep 1
-# In a session of its own (setsid) and talking through pipes: a terminal handed in as stdout could be read by agy, whatever the wall says.
-mkfifo "$S/o" "$S/e" || no "no pipes"; cat < "$S/o" & po=$!; cat < "$S/e" >&2 & pe=$!
+# In a session of its own (setsid) and writing to files: a terminal handed in as stdout could be read by agy, whatever the wall says.
+job=""; trap '[ -z "$job" ] || kill -KILL -- "-$job" "$job" 2>/dev/null; echo "agy_walled: stopped; nothing was brought back" >&2; exit 143' INT TERM HUP
 /usr/bin/perl -MPOSIX -e 'POSIX::setsid(); POSIX::close($_) for 3 .. 255; exec { $ARGV[0] } @ARGV; exit 127' "${walled[@]}" "$agy" --no-server --dangerously-skip-permissions ${pass[@]+"${pass[@]}"} -p "$prompt" < /dev/null > "$S/o" 2> "$S/e" & job=$!
-trap 'kill -KILL -- "-$job" "$job" 2>/dev/null; echo "agy_walled: stopped; nothing was brought back" >&2; exit 143' INT TERM HUP
 wait "$job"; rc=$?
-kill -KILL -- "-$job" 2>/dev/null; left="$(/usr/sbin/lsof -t +D "$W" 2>/dev/null | grep -vx "$$")"; [ -z "$left" ] || kill -KILL $left 2>/dev/null
-wait "$po" "$pe" 2>/dev/null
+trap 'echo "agy_walled: stopped while bringing files back; $out is not complete" >&2; exit 143' INT TERM HUP
+kill -KILL -- "-$job" 2>/dev/null
+left="$(cd / && /usr/sbin/lsof -t +D "$W" 2>/dev/null | grep -vx "$$")"; [ -z "$left" ] || kill -KILL $left 2>/dev/null   # a program that left the session
+cat "$S/o"; cat "$S/e" >&2
 
 # ---- what comes back: listed and read from behind the wall
 c=0; bad=0
 bring() { # <file> <name in --out>
   local t="$out/$2" k=1; while [ -e "$t" ] || [ -L "$t" ]; do t="$out/$k-$2"; k=$((k + 1)); done
-  mkdir -p "$(dirname "$t")" && "${walled[@]}" /bin/cat "$1" | cat > "$t" && c=$((c + 1)) || { bad=1; echo "agy_walled: $2 could not be brought back" >&2; }
+  mkdir -p "$(dirname "$t")" && "${walled[@]}" /bin/cat "$1" | cat > "$S/part" && mv "$S/part" "$t" && c=$((c + 1)) || { bad=1; echo "agy_walled: $2 could not be brought back" >&2; }
 }
+part() { bad=1; echo "agy_walled: $1 could not be listed completely" >&2; }
+"${walled[@]}" /usr/bin/find "$W" -type f -print0 | cat > "$S/files" || part "the run's folder"
 while IFS= read -r -d '' f; do
   b="${f:$((${#W} + 1))}"; case "/$b" in /tmp/*) continue ;; */.*) echo "agy_walled: left behind, its name begins with a dot: $b" >&2; continue ;; esac
   [ ! -e "$S/in/$b" ] || ! "${walled[@]}" /bin/cat "$f" | cmp -s - "$S/in/$b" || continue
   bring "$f" "$b"
-done < <("${walled[@]}" /usr/bin/find "$W" -type f -print0)
-( cd "$out" && find . -type f -exec shasum -a 256 {} + ) | cut -d' ' -f1 > "$S/seen"
-"${walled[@]}" /usr/bin/find "$H" -type f \( -iname '*.png' -o -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.webp' \) -mtime -1 -print0 | cat > "$S/pics"
+done < "$S/files"
+( cd "$out" && find . -type f -exec shasum -a 256 {} + ) | cut -d' ' -f1 > "$S/seen" || part "$out"
+"${walled[@]}" /usr/bin/find "$H" -type f \( -iname '*.png' -o -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.webp' \) -mtime -1 -print0 | cat > "$S/pics" || part "the box's home"
 while IFS= read -r -d '' f; do
   [ "$f" -nt "$S/start" ] || continue                                         # a picture agy already saved into its folder is not brought twice
-  h="$("${walled[@]}" /bin/cat "$f" | shasum -a 256 | cut -d' ' -f1)"; ! grep -qx -- "$h" "$S/seen" || continue; echo "$h" >> "$S/seen"
+  h="$("${walled[@]}" /bin/cat "$f" | shasum -a 256 | cut -d' ' -f1)"
+  if grep -qx -- "$h" "$S/seen"; then continue; fi
+  echo "$h" >> "$S/seen"
   bring "$f" "$(basename "$f")"
 done < "$S/pics"
 echo "agy_walled: agy ended with $rc; $c new files in $out" >&2
-[ "$rc" != 0 ] || rc=$bad
+case "$rc" in 0) rc=$bad ;; 2|3) rc=1 ;; esac
 exit "$rc"
