@@ -27,7 +27,7 @@ jobs:
   canary:
     runs-on: ubuntu-latest   # deliberately unpinned — that is the whole point of this job
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           # Same checkout as validate.yml. Without it this job ran selfcheck on a depth-1 clone, which the required
           # checks never do: on 2026-11-23 (run 45178446585) test_prepush_marker_lookup_lanes.sh (#1119) cloned that
