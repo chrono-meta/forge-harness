@@ -958,6 +958,9 @@ else
             if [ ${#d} -eq 10 ]; then _ref="$_TODAY_YMD"; fi
             if [ "$d" = "$_ref" ]; then printf '%s\n' "$d"
             elif [ "$d" \> "$_ref" ]; then printf '%s\n' "$d"
+            # A date without a year wraps at the year end: on 12-30 a card's «01-03» is next week, not last January.
+            # Only 11-12월 → 01-02월 is read that way; the rest of the year keeps the plain order.
+            elif [ ${#d} -eq 5 ] && [ "$_TODAY_MD" \> "10-31" ] && [ "$d" \> "01-00" ] && [ "$d" \< "03-01" ]; then printf '%s\n' "$d"
             fi
           done)
       _LOST=0
