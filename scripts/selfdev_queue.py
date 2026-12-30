@@ -239,7 +239,7 @@ def _absorption_detail(live, src, text, assets):
 
 ABLATION_STEPS = ("procedure = scripts/probe_scope_check.sh header steps 1-7: calibrate first (scripts/ablation_calibrate.sh "
                   "rc 0) · two arms (A unchanged, B with the section cut) in separate dirs outside the repo "
-                  "(scripts/sim_isolated_run.sh) · Sonnet · the probe's own question · reps >= 3 per arm · on equal "
+                  "with the exact flags of step 4 (not scripts/sim_isolated_run.sh: it leaves Read, Grep and Glob on) · Sonnet · the probe's own question · reps >= 3 per arm · on equal "
                   "outcomes a must-move control (arm A with the answer deleted) must score differently, else "
                   "INSTRUMENT-UNCONFIRMED. Render the verdict with scripts/ablation_verdict.py --a K/N --b K/N --control K/N "
                   "and paste its line verbatim; never write «no loss». NOT-DETECTED@N (rc 1) and no arm-B rep answered confidently and wrongly (step 6 — that is KEEP whatever the "

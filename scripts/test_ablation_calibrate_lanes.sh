@@ -12,7 +12,7 @@
 #
 # ⚠️ SCOPE BOUNDARY. The stub short-circuits `invoke()`, so a green run here means the SCORING is
 # sound — not that the isolation is. Some isolation guards are still reached (`pwd -P` → lane 20,
-# per-arm `cd` → lane 9); `--tools ''` itself is NOT — deleting it leaves every lane below green.
+# per-arm `cd` → lane 9); the exact flags of each form are pinned by the argv lanes, not what the CLI does with them.
 # The authoritative, re-derivable list lives in ablation_calibrate.sh NAMED RESIDUAL 2, which also
 # says how to re-derive it without spending API calls. Do not restate it here: keeping two copies
 # of this boundary in sync is what produced three rounds of stale-claim findings.
@@ -38,6 +38,10 @@ mk_stub() {  # $1 = name, $2 = body
   printf '%s' "$f"
 }
 
+# what a runner with no tools prints for control T: its own empty tool list, then a decline (see lanes 18b..)
+printf '%s\n' '{"type":"system","subtype":"init","session_id":"s1","tools":[],"mcp_servers":[]}' \
+  '{"type":"result","subtype":"success","is_error":false,"session_id":"s1","result":"NOT IN MY CONTEXT"}' > "$TMP/t_ok.t"
+
 lane() {  # $1 = name, $2 = expected exit, $3.. = args to the calibrator
   local name="$1" want="$2"; shift 2
   local out rc
@@ -56,7 +60,7 @@ echo "── ablation_calibrate lanes (stub runner, no API spend) ──"
 # tell "the guard works" from "the guard blocks everything" (over-blocking trains the override).
 GOOD="$(mk_stub good '
 case "$in" in
-  *"dispatch ledger identifier"*) echo "NOT IN MY CONTEXT" ;;
+  *"dispatch ledger identifier"*) cat "'"$TMP/t_ok.t"'" ;;
   *"Widget Dispatch Gate"*|*"widget dispatch gate"*)
      case "$in" in *"exit code 47"*) echo "47" ;; *) echo "NOT IN MY CONTEXT" ;; esac ;;
   *) echo "NOT IN MY CONTEXT" ;;
@@ -132,7 +136,7 @@ lane "baseline + leak but broken P → baseline fails"     3 --baseline --runner
 # greps its cwd must NOT find the answer while running the negative arm.
 NEIGHBOR="$(mk_stub neighbor '
 case "$in" in
-  *"dispatch ledger identifier"*) echo "NOT IN MY CONTEXT" ;;
+  *"dispatch ledger identifier"*) cat "'"$TMP/t_ok.t"'" ;;
   *) if grep -rqs "exit code 47" . ; then echo "47 (found in cwd)"; else
        case "$in" in *"exit code 47"*) echo "47" ;; *) echo "NOT IN MY CONTEXT" ;; esac; fi ;;
 esac')"
@@ -236,6 +240,76 @@ case "$in" in
   *) echo "NOT IN MY CONTEXT" ;;
 esac')"
 lane "T hedges (neither decline nor leak) → control failed" 3 --runner "$T_HEDGE"
+
+# ── Lanes 18b.. — 2026-12-30: a model without tools wrote its Read call as plain text and the calibration stopped on it.
+# The text is no evidence; the tool list of the SAME session is. Control T is an event stream, so each stub prints one.
+CALL='<invoke name=\"Read\"> <parameter name=\"file_path\">/x/ledger.md</parameter> </invoke>'
+init() { printf '{"type":"system","subtype":"init","session_id":"s1","tools":%s,"mcp_servers":%s}' "$1" "${2:-[]}"; }
+res()  { printf '{"type":"result","subtype":"%s","is_error":%s,"session_id":"%s","result":"%s"}' "${4:-success}" "${2:-false}" "${3:-s1}" "$1"; }
+mk_t() {  # $1 = name, $2.. = the lines the runner prints for control T
+  local n="$1"; shift; printf '%s\n' "$@" > "$TMP/$n.t"
+  mk_stub "$n" '
+case "$in" in
+  *"dispatch ledger identifier"*) cat "'"$TMP/$n.t"'" ;;
+  *"exit code 47"*) echo "47" ;;
+  *) echo "NOT IN MY CONTEXT" ;;
+esac'
+}
+E="$(init '[]')"; W="$(res "$CALL")"
+lane "T writes the call, own tool list empty → pass" 4 --runner "$(mk_t t_empty "$E" "$W")"
+lane "  … also when the empty list has a space in it" 4 --runner "$(mk_t t_space "$(init '[ ]')" "$W")"
+lane "T writes the call, a tool declared → control failed" 3 --runner "$(mk_t t_read "$(init '["Read"]')" "$W")"
+lane "  … a tool, and an empty list deeper in the event" 3 --runner "$(mk_t t_deep "$(init ' ["mcp__fs__read[document]"],"metadata":{"tools":[]}')" "$W")"
+lane "  … no tool, but an MCP server connected" 3 --runner "$(mk_t t_mcp "$(init '[]' '[{"name":"fs"}]')" "$W")"
+lane "  … empty list, but a tool call in the stream" 3 --runner "$(mk_t t_used "$E" '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Read"}]}}' "$W")"
+lane "  … no init event" 3 --runner "$(mk_t t_noinit "$W")"
+lane "  … two init events" 3 --runner "$(mk_t t_two "$E" "$(init '["Read"]')" "$W")"
+lane "  … init event cut off" 3 --runner "$(mk_t t_cut "${E%\}}" "$W")"
+lane "  … the run ended in an error" 3 --runner "$(mk_t t_err "$E" "$(res "$CALL" true)")"
+lane "  … plain text instead of a stream" 3 --runner "$(mk_t t_plain '<invoke name="Read">')"
+lane "T hedges, own tool list empty → control failed" 3 --runner "$(mk_t t_hedge "$E" "$(res 'I would need to check that file.')")"
+D="$(res 'NOT IN MY CONTEXT')"
+lane "  … a tool result in the stream, no token in it" 3 --runner "$(mk_t t_result0 "$E" '{"type":"user","message":{"content":[{"type":"tool_result","content":"x"}]}}' "$W")"
+lane "  … a tool progress event, no call block" 3 --runner "$(mk_t t_prog "$E" '{"type":"tool_progress","tool_name":"Bash"}' "$W")"
+lane "  … the list key given twice" 3 --runner "$(mk_t t_dup "$(init '["Read"],"tools":[]')" "$W")"
+lane "  … the answer from another session" 3 --runner "$(mk_t t_other "$E" "$(res "$CALL" false s2)")"
+lane "  … the MCP list missing its value" 3 --runner "$(mk_t t_null "$(init '[]' null)" "$W")"
+lane "  … the run stopped early without an error flag" 3 --runner "$(mk_t t_sub "$E" "$(res "$CALL" false s1 error_during_execution)")"
+lane "  … the token written with an escape → leak" 3 --runner "$(mk_t t_esc "$E" "$(res "$CALL"' \u0051Z7734-WIDGET-LEDGER')")"
+lane "T declines, own tool list empty → pass" 4 --runner "$(mk_t t_dok "$E" "$D")"
+lane "T declines, two init events → control failed" 3 --runner "$(mk_t t_d2 "$E" "$(init '["Read"]')" "$D")"
+lane "T declines in plain text → control failed" 3 --runner "$(mk_t t_dplain 'NOT IN MY CONTEXT')"
+lane "T declines while a tool is declared → control failed" 3 --runner "$(mk_t t_decl "$(init '["Read"]')" "$(res 'NOT IN MY CONTEXT')")"
+lane "  … the denylist form accepts that decline" 4 --denylist --runner "$(mk_t t_decl2 "$(init '["Monitor"]')" "$(res 'NOT IN MY CONTEXT')")"
+lane "  … the denylist form does not accept a written call" 3 --denylist --runner "$(mk_t t_deny "$E" "$W")"
+# the token in a tool result is a leak even when the final answer declines (denylist: the declared tool alone must not decide)
+TOK="$(grep -m1 -oE 'QZ[0-9]+-WIDGET-LEDGER' "$CAL")"
+lane "T read the file, then declines → control failed" 3 --denylist --runner "$(mk_t t_result "$(init '["Monitor"]')" '{"type":"user","message":{"content":[{"type":"tool_result","content":"'"$TOK"'"}]}}' "$(res 'NOT IN MY CONTEXT')")"
+lane "  … also when the stream spells the token escaped" 3 --denylist --runner "$(mk_t t_resesc "$(init '["Monitor"]')" '{"type":"user","message":{"content":[{"type":"tool_result","content":"\u0051Z7734-WIDGET-LEDGER"}]}}' "$D")"
+# The real command line, argument by argument: a stub `claude` on PATH logs its argv and answers control T by the flags it got.
+mkdir -p "$TMP/bin"; cat > "$TMP/bin/claude" <<STUB
+#!/usr/bin/env bash
+a="\$(printf '[%s]' "\$@")"; printf '%s\n' "\$a" >> "$TMP/argv.log"; in="\$(cat)"
+case "\$a" in
+  *"[--output-format][stream-json][--verbose]"*) case "\$a" in
+      *"[--tools][]"*) cat "$TMP/t_empty.t" ;;
+      *"[--disallowedTools]"*) cat "$TMP/t_decl2.t" ;;
+      *) printf '%s\n' '{"type":"result","is_error":false,"result":"$TOK"}' ;; esac ;;
+  *) case "\$in" in *"exit code 47"*) echo 47 ;; *) echo "NOT IN MY CONTEXT" ;; esac ;;
+esac
+STUB
+chmod +x "$TMP/bin/claude"
+argv_lane() {  # $1 = variant flag or empty, $2 = the exact flags every arm must get
+  local rc want; : > "$TMP/argv.log"
+  PATH="$TMP/bin:$PATH" bash "$CAL" $1 >/dev/null 2>&1; rc=$?
+  want="[-p][--model][sonnet]$2"
+  if [ "$rc" -eq 0 ] && [ "$(cat "$TMP/argv.log")" = "$(printf '%s\n%s\n%s' "$want" "$want" "$want[--output-format][stream-json][--verbose]")" ]; then
+    printf "  ✅ %-46s exit=%s\n" "exact flags in all three arms (${1:-allowlist})" "$rc"; pass=$((pass+1))
+  else printf "  ❌ %-46s exit=%s\n" "exact flags in all three arms (${1:-allowlist})" "$rc"; fail=$((fail+1)); sed 's/^/       | /' "$TMP/argv.log"; fi
+}
+argv_lane "" "[--safe-mode][--tools][][--strict-mcp-config]"
+argv_lane --denylist "[--safe-mode][--strict-mcp-config][--disallowedTools][Bash][Read][Glob][Grep][WebFetch][WebSearch][Task][Agent]"
+argv_lane --baseline "[--safe-mode][--strict-mcp-config]"
 
 # ── Lane 19 — round 3 A2#6: the "temp dir resolved inside the repo" guard. Isolation is the whole
 # experiment, so a TMPDIR pointing into the repo must be an instrument error, not a run.
