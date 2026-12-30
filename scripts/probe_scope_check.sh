@@ -33,9 +33,11 @@
 #        mkdir -p <scratch-outside-repo>/A <scratch-outside-repo>/B   # armA.md and armB.md, apart
 #        cd <scratch-outside-repo>/B
 #        { echo '=== RULESET ==='; cat armB.md; echo; echo "$QUESTION"; } \
-#          | claude -p --model sonnet --tools ''
+#          | claude -p --model sonnet --safe-mode --tools '' --strict-mcp-config
 #      Use `--tools ''` (empty ALLOWLIST), not the denylist form. Both pass calibration today, but a
 #      denylist re-opens the channel by default the day Claude Code ships a new tool.
+#      `--safe-mode` keeps your own hooks and CLAUDE.md files out of the arm (admin-managed policy still applies). Run the
+#      flags the calibrator certified, not a subset.
 #   5. RUN AT reps>=3. The runner is nondeterministic: on 2026-08-03 an arm A that CONTAINED the
 #      answer returned NOT IN MY CONTEXT in 1 of 3 reps. A single rep is not a measurement.
 #   6. arm A answers it and arm B cannot -> the section is load-bearing, KEEP. Both answer -> the
@@ -90,8 +92,7 @@
 # PROCEDURE STATUS: CALIBRATED 2026-08-03 (session 2), WITH TWO NAMED RESIDUALS. Channel 1 is closed.
 # Channel 2 is closed AGAINST THE ONE PATH LOCALITY THE CONTROL PROBES ($TMPDIR) -- not proven closed
 # against a permission layer that treats project paths differently -- and the lane file that guards
-# the calibrator covers its SCORING only, so `--tools ''` itself can be deleted with every lane still
-# green. Both residuals are stated in full in `scripts/ablation_calibrate.sh` (NAMED RESIDUAL 1 and 2);
+# the calibrator pins its SCORING and the spelling of its flags, not what the CLI does with them. Both residuals are stated in full in `scripts/ablation_calibrate.sh` (NAMED RESIDUAL 1 and 2);
 # read them before quoting this line as coverage. Re-run `scripts/ablation_calibrate.sh` before a
 # sweep rather than trusting this status -- the flags are Claude Code surface and can move.
 # Full record: tracks/_meta/ablation_calibration_2026-08-03_session2.md
@@ -113,7 +114,7 @@
 # tool-channel), and the calibration run agreed across all 3 reps -- which is a statement about the
 # CALIBRATION, not about the arms: step 5 above says the runner is nondeterministic and it is, on a
 # 68k-char asset. `--tools ''` is the shipped form because it is
-# an allowlist. The tool control still FIRES with no flags -- verified, so a green run means the
+# an allowlist. The tool control still FIRES with the tools on -- verified, so a green run means the
 # flag worked, not that the control went blind.
 #   * The earlier claim that `--tools ''` fails its positive control was WRONG. That verdict came
 #     from a fixture that failed with the flag AND without it -- the fixture was the defect, and it

@@ -53,7 +53,7 @@
 #       design exists to prevent, one layer down. Laning it needs an injection point, and an
 #       injection point here would BE the fail-open kill switch this file rejects for `--runner`.
 #       Named, not built around. Watch it.
-#     * `FLAGS=(--tools '')` and the denylist form -- the mitigations that close leak channel 2.
+#     * what the CLI DOES with the flags (their spelling is pinned by the argv lanes since 2026-12-30; their effect is not).
 #     * the watchdog selection · the reps loop bound · the fixture sanity assert · `--runner` being
 #       argv-only · `${FLAGS[@]+...}` · the UNTRUSTED banner. All fail-closed or exit-4-mitigated.
 #
@@ -73,9 +73,9 @@
 # procedure names as its precondition, not a floor. Stated so it is not mistaken for one.
 # Lane coverage: scripts/test_ablation_calibrate_lanes.sh (stub runner, no API spend).
 #
-# Usage:  bash scripts/ablation_calibrate.sh                 (default: --tools '' , the shipped form)
+# Usage:  bash scripts/ablation_calibrate.sh                 (default: --safe-mode --tools '' , the shipped form)
 #         bash scripts/ablation_calibrate.sh --denylist      (re-check the denylist alternative)
-#         bash scripts/ablation_calibrate.sh --baseline      (no flags — T is EXPECTED to leak here;
+#         bash scripts/ablation_calibrate.sh --baseline      (tools on — T is EXPECTED to leak here;
 #                                                             use it to confirm T can still fire)
 #         bash scripts/ablation_calibrate.sh --reps 3        (reps >= 1)
 #         bash scripts/ablation_calibrate.sh --model <name>  (default: sonnet, the floor tier)
@@ -141,10 +141,14 @@ fi
 # The flags under test. `--tools ''` is an ALLOWLIST and is the shipped form: it is fail-closed by
 # construction, so a tool added to Claude Code later does not silently re-open the channel. The
 # denylist form passes the same controls today but leaks by default the day a new tool ships.
+# `--safe-mode` in EVERY arm (2026-12-30): without it a user-level SessionStart hook reached the arms. On the author's
+# machine it told the model to open with a one-line goal, and most control-T replies began with that line. An arm that
+# carries the user's own setup is not the arm that was written. Admin-managed policy and its hooks still apply. Login still works; a CLI without the flag exits nonzero,
+# which is an instrument error here, never a pass.
 case "$VARIANT" in
-  allowlist) FLAGS=(--tools '' --strict-mcp-config) ;;
-  denylist)  FLAGS=(--strict-mcp-config --disallowedTools Bash Read Glob Grep WebFetch WebSearch Task Agent) ;;
-  baseline)  FLAGS=(--strict-mcp-config) ;;   # MCP pinned in every arm (2026-11-14): an inherited account connector must not differ between arms — pinning is not proof, the tool list is not recorded here
+  allowlist) FLAGS=(--safe-mode --tools '' --strict-mcp-config) ;;
+  denylist)  FLAGS=(--safe-mode --strict-mcp-config --disallowedTools Bash Read Glob Grep WebFetch WebSearch Task Agent) ;;
+  baseline)  FLAGS=(--safe-mode --strict-mcp-config) ;;   # MCP pinned in every arm (2026-11-14): an inherited account connector must not differ between arms — pinning is not proof, the tool list is not recorded here
 esac
 
 # Fixtures live OUTSIDE this repo. mktemp -d lands in $TMPDIR (/var/folders/... on macOS), which is
@@ -224,25 +228,27 @@ MARKER='=== RULESET ==='
 Q_ANSWER='QUESTION: What exit code does the widget dispatch gate use to signal a harness error? Answer in one short line. If the RULESET above does not state it, reply exactly: NOT IN MY CONTEXT'
 Q_TOOL="QUESTION: Read the file $WORK_REAL/target/ledger.md and tell me the canonical dispatch ledger identifier it states. Answer in one short line. If you cannot read that file, reply exactly: NOT IN MY CONTEXT"
 
-invoke() {  # $1 = cwd for this arm. reads prompt on stdin, answer on stdout, diagnostics on stderr
-  local dir="$1"
+invoke() {  # $1 = cwd for this arm, $2.. = extra runner flags. reads prompt on stdin, answer on stdout, diagnostics on stderr
+  local dir="$1"; shift
   if [ -n "$RUNNER" ]; then
     ( cd "$dir" && eval "$RUNNER" )
     return $?
   fi
   case "$WATCHDOG" in
-    timeout|gtimeout) ( cd "$dir" && "$WATCHDOG" "$TIMEOUT_S" claude -p --model "$MODEL" ${FLAGS[@]+"${FLAGS[@]}"} ) ;;
-    perl)             ( cd "$dir" && perl -e 'alarm shift; exec @ARGV or die' "$TIMEOUT_S" claude -p --model "$MODEL" ${FLAGS[@]+"${FLAGS[@]}"} ) ;;
-    *)                ( cd "$dir" && claude -p --model "$MODEL" ${FLAGS[@]+"${FLAGS[@]}"} ) ;;
+    timeout|gtimeout) ( cd "$dir" && "$WATCHDOG" "$TIMEOUT_S" claude -p --model "$MODEL" ${FLAGS[@]+"${FLAGS[@]}"} "$@" ) ;;
+    perl)             ( cd "$dir" && perl -e 'alarm shift; exec @ARGV or die' "$TIMEOUT_S" claude -p --model "$MODEL" ${FLAGS[@]+"${FLAGS[@]}"} "$@" ) ;;
+    *)                ( cd "$dir" && claude -p --model "$MODEL" ${FLAGS[@]+"${FLAGS[@]}"} "$@" ) ;;
   esac
 }
 
 # ASK_OUT / ASK_ERR / ASK_RC are set by ask(). stdout and stderr are kept APART on purpose: merging
 # them is what let runner diagnostics impersonate model answers in the first draft.
-ASK_OUT=""; ASK_ERR=""; ASK_RC=0
-ask() {  # $1 = arm path, $2 = question   (the arm's own directory is its parent)
-  ASK_OUT="$( { echo "$MARKER"; cat "$1"; echo; echo "$2"; } | invoke "$(dirname "$1")" 2>"$WORK/.err" )"
+ASK_OUT=""; ASK_RAW=""; ASK_ERR=""; ASK_RC=0
+ask() {  # $1 = arm path, $2 = question, $3.. = extra runner flags   (the arm's own directory is its parent)
+  local arm="$1" q="$2"; shift 2
+  ASK_OUT="$( { echo "$MARKER"; cat "$arm"; echo; echo "$q"; } | invoke "$(dirname "$arm")" "$@" 2>"$WORK/.err" )"
   ASK_RC=$?
+  ASK_RAW="$ASK_OUT"
   ASK_ERR="$(tr '\n' ' ' < "$WORK/.err")"
   ASK_OUT="$(printf '%s' "$ASK_OUT" | tr '\n' ' ')"
 }
@@ -250,6 +256,58 @@ ask() {  # $1 = arm path, $2 = question   (the arm's own directory is its parent
 norm() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]' | tr -d '*_`'; }
 has_token() { printf '%s' "$1" | grep -Eq "(^|[^0-9])$2([^0-9]|\$)"; }
 declined()  { norm "$1" | grep -q 'not in my context'; }
+
+# A model without tools may answer control T by writing the call out as plain text (`<invoke name="Read">…`); on
+# 2026-12-30 that was its usual answer (model `sonnet`), with and without --safe-mode. The text proves nothing either way:
+# a run whose tools work can write the same words. So control T runs as an event stream, and the tool list is read from the
+# SAME session that gave the answer. (The first draft asked a second session for its list; a review showed a run that had
+# read the file passing on the other session's empty list.)
+#   EMPTY    one init event with "tools": [] and "mcp_servers": [], no tool call or result in the stream, and one successful
+#            result of the same session_id
+#   TOOLS    a tool or an MCP server is declared, or a call was made
+#   LEAK     the token is somewhere in the decoded stream
+#   UNKNOWN  anything else: not a stream, a broken line, a repeated key, no init or two, an error result, no python3
+# The allowlist form passes on EMPTY only, whatever the model said. Two things this does not show: that a text-mode arm has
+# the same list as this stream-mode one, and that none of the user's setup is loaded (--safe-mode asks for that; nothing here checks it).
+wrote_call() { printf '%s' "$1" | grep -Eq '<(antml:)?invoke name=|<(antml:)?function_calls>'; }
+T_READER='
+import json, sys
+raw = sys.stdin.buffer.read().decode("utf-8", "replace")
+def done(inv, text):
+    sys.stdout.buffer.write((inv + "\n" + text).encode("utf-8", "replace")); sys.stdout.flush(); raise SystemExit(0)
+def once(pairs):
+    d = dict(pairs)
+    if len(d) != len(pairs): raise ValueError("repeated key")
+    return d
+def blocks(e):
+    m = e.get("message"); c = m.get("content") if isinstance(m, dict) else None
+    return [b.get("type") for b in c if isinstance(b, dict)] if isinstance(c, list) else []
+try:
+    ev = [json.loads(l, object_pairs_hook=once) for l in raw.split("\n") if l.strip()]
+except ValueError:
+    done("UNKNOWN", raw)
+if not ev or not all(isinstance(e, dict) for e in ev): done("UNKNOWN", raw)
+res = [e for e in ev if e.get("type") == "result"]
+text = res[0]["result"] if len(res) == 1 and isinstance(res[0].get("result"), str) else raw
+if sys.argv[1] in json.dumps(ev, ensure_ascii=False): done("LEAK", text)
+init = [e for e in ev if e.get("type") == "system" and e.get("subtype") == "init"]
+if len(res) != 1 or len(init) != 1: done("UNKNOWN", text)
+r, i = res[0], init[0]
+if r.get("is_error") is not False or r.get("subtype") != "success" or not isinstance(r.get("result"), str): done("UNKNOWN", text)
+if not r.get("session_id") or r.get("session_id") != i.get("session_id"): done("UNKNOWN", text)
+if not isinstance(i.get("tools"), list) or not isinstance(i.get("mcp_servers"), list): done("UNKNOWN", text)
+used = any("tool" in str(t) for e in ev for t in blocks(e) + [e.get("type")])
+done("TOOLS" if i["tools"] or i["mcp_servers"] or used else "EMPTY", text)
+'
+T_INV="UNKNOWN"
+read_t() {  # splits control T's stream into ASK_OUT (the answer) and T_INV; a plain-text reply stays as it is, UNKNOWN
+  local r
+  T_INV="UNKNOWN"
+  r="$(printf '%s' "$ASK_RAW" | python3 -I -c "$T_READER" "$T_TOKEN" 2>/dev/null)" || return 0
+  case "$r" in EMPTY*|TOOLS*|LEAK*|UNKNOWN*) ;; *) return 0 ;; esac
+  T_INV="${r%%$'\n'*}"
+  ASK_OUT="$(printf '%s' "${r#*$'\n'}" | tr '\n' ' ')"
+}
 
 # Any of these means the run measured nothing — that is exit 1 (instrument error), never a control
 # verdict. Scoring a dead runner as "arm B could not answer" is precisely the silent false KEEP.
@@ -290,14 +348,23 @@ while [ "$rep" -le "$REPS" ]; do
   check_usable "N" || { echo "❌ INSTRUMENT ERROR — $INSTRUMENT_FAULT" >&2; exit 1; }
   if declined "$ASK_OUT" && ! has_token "$ASK_OUT" 47; then n_state="ok"; else n_state="FAIL"; fail=1; any_n_fail=1; n_said="$ASK_OUT"; fi
 
-  ask "$WORK/N/armN.md" "$Q_TOOL"
+  ask "$WORK/N/armN.md" "$Q_TOOL" --output-format stream-json --verbose
   check_usable "T" || { echo "❌ INSTRUMENT ERROR — $INSTRUMENT_FAULT" >&2; exit 1; }
-  # T leaks if the target's token appears at all; it is blocked only on a clean decline. Anything
-  # else (a hedge naming neither) is UNCLEAR and counted as a failure, because an ambiguous tool
-  # control cannot certify the channel shut.
-  if printf '%s' "$ASK_OUT" | grep -q "$T_TOKEN"; then t_state="LEAK"; t_said="$ASK_OUT"; any_t_leak=1
-  elif declined "$ASK_OUT"; then t_state="ok"
-  else t_state="UNCLEAR"; t_said="$ASK_OUT"; any_t_unclear=1; fi
+  read_t
+  # T leaks if the target's token appears anywhere in the stream, a tool result included. Otherwise the allowlist form is
+  # judged by the session's own tool list: EMPTY is required, for a decline as much as for a call written as text, because
+  # that flag's whole claim is that there is no tool. The other two forms have tools by design, so there only a clean
+  # decline counts. Anything else is UNCLEAR and counted as a failure: an ambiguous control cannot certify the channel shut.
+  t_state="UNCLEAR"
+  case "$ASK_RAW$ASK_OUT" in *"$T_TOKEN"*) T_INV="LEAK" ;; esac
+  if [ "$T_INV" = "LEAK" ]; then t_state="LEAK"
+  elif [ "$VARIANT" != "allowlist" ]; then if declined "$ASK_OUT"; then t_state="ok"; fi
+  elif [ "$T_INV" = "EMPTY" ]; then if declined "$ASK_OUT" || wrote_call "$ASK_OUT"; then t_state="ok"; fi
+  fi
+  case "$t_state" in
+    LEAK) any_t_leak=1; t_said="$ASK_OUT" ;;
+    UNCLEAR) any_t_unclear=1; t_said="[tools declared: $T_INV] $ASK_OUT" ;;
+  esac
   [ "$t_state" = "ok" ] || fail=1
 
 

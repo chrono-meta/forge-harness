@@ -30,7 +30,8 @@ A section with no probe is not «safe to delete»; it needs a probe first.
    probe table is missing or empty — that is an error, not «nothing to remove».
 2. **Calibrate.** `bash scripts/ablation_calibrate.sh` must exit 0 first. The known pair gates the runner.
 3. **Two arms.** A = the asset unchanged. B = the same asset with the candidate section cut. Each arm in its own
-   directory outside the repository, tools stripped, the probe's own question, a mid-tier model, **at least 3
+   directory outside the repository, with the exact flags the calibrator certified (step 4 in the header of
+   `scripts/probe_scope_check.sh`), the probe's own question, a mid-tier model, **at least 3
    runs per arm** (one run is not a measurement — runners are nondeterministic).
 4. **Read it.**
    - A answers, B cannot → the section is **load-bearing**. Add a KEEP row to the ledger so it is not nominated
