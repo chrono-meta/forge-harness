@@ -374,6 +374,29 @@ _carry_lane "⑤-C-P 기한이 카드에 살아있음 → 조용" "❌ ⑤-C car
 _carry_lane "⑤-C-L 완료로그에 있음 → 통과" "❌ ⑤-C carry-over 유실" 0 \
   "$(_carry_fixture '# card' "- ✅ $_CF 미팅 — 취소 확정")"
 
+# ⑤-C-Y*: the year end, with a fixed clock. Until 2026-12-30 «01-03» read as past on 12-30, so a January deadline could be
+# dropped in silence — and ⑤-C-N above, which writes today+2, turned red only on the last two days of a year.
+_year_lane() {  # $1=name $2=today(YYYY-MM-DD) $3=date on the prior card $4=expect
+  local bin pair S; bin=$(mktemp -d); : "${bin:?}"
+  printf '#!/bin/sh\ncase "$*" in +%%Y-%%m-%%d) echo %s ;; +%%m-%%d) echo %s ;; *) exec /bin/date "$@" ;; esac\n' "$2" "${2#*-}" > "$bin/date"
+  chmod +x "$bin/date"
+  pair="$(_carry_fixture '# card' '')"; S="${pair##*|}"
+  ( cd "${S:?}" && printf '기한 %s 미팅 안건 [B]\n' "$3" > tracks-meta/reference_next_session_starter.md && git add -A \
+    && GIT_AUTHOR_DATE='2020-01-02T00:00:00' GIT_COMMITTER_DATE='2020-01-02T00:00:00' git commit -qm year ) >/dev/null 2>&1
+  # a silent lane must show the check's own ✅ line: «no report» alone would also hold when the check never ran
+  if [ "$4" -eq 1 ]; then _carry_lane "$1" "❌ ⑤-C carry-over 유실: 이전 카드의 미래 기한 '$3'" 1 "$pair" "PATH=$bin:$PATH"
+  else _carry_lane "$1" "✅ ⑤-C 이전 카드의 미래 기한이 전부" 1 "$pair" "PATH=$bin:$PATH"; fi
+  rm -rf "$bin"
+}
+_year_lane "⑤-C-Y1 12-30, 카드의 01-03 → 지목한다" 2026-12-30 01-03 1
+_year_lane "⑤-C-Y2 12-30, 카드의 03-05 → 지난 날로 둔다" 2026-12-30 03-05 0
+_year_lane "⑤-C-Y3 06-15, 카드의 01-03 → 지난 날로 둔다" 2026-06-15 01-03 0
+_year_lane "⑤-C-Y4 06-15, 카드의 12-30 → 지목한다(전과 같음)" 2026-06-15 12-30 1
+_year_lane "⑤-C-Y5 12-30, 연도 적힌 2026-01-03 → 지난 날" 2026-12-30 2026-01-03 0
+_year_lane "⑤-C-Y6 10-31, 카드의 02-28 → 지난 날로 둔다" 2026-10-31 02-28 0
+_year_lane "⑤-C-Y7 11-01, 카드의 02-28 → 지목한다" 2026-11-01 02-28 1
+_year_lane "⑤-C-Y8 12-30, 날짜가 아닌 00-15 → 조용" 2026-12-30 00-15 0
+
 # ⑤-C-S: companion store 부재는 SKIPPED 여야 하고 **✅ 여서는 안 된다**.
 _T4=$(mktemp -d); : "${_T4:?fixture root unset — refusing to run git in cwd}"
 ( cd "$_T4" && git init -q . && git config user.email a@l && git config user.name a \
@@ -430,6 +453,6 @@ if [ "$FAILED" -ne 0 ]; then
   echo "SESSION-CLOSE LANES: FAIL — the gate's instrument is miscalibrated"
   exit 1
 fi
-echo "SESSION-CLOSE LANES: PASS (12 core + ENV-ISO 2)"
+echo "SESSION-CLOSE LANES: PASS (12 core + year-end 8 + ENV-ISO 2)"
 exit 0
 
