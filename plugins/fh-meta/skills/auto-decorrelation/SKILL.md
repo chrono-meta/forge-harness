@@ -67,6 +67,11 @@ fails). Being
 discovered below makes agy a *candidate*, not a recruit: on the host, without the marker, it is not
 recruitable. Lanes: `scripts/test_agy_launch_guard_lanes.sh`.
 
+**With its own tools, on a Mac: `scripts/agy_walled.sh`** (2026-12-30; marker `walled`, honoured by the guard only for that
+script). It runs agy behind macOS `sandbox-exec`: one folder per run and a separate sign-in home are all it can read of the person's
+files and all it can write; the wall is shown to hold at every start, and agy is not started otherwise. Use it for work that needs tools
+or pictures and is neither private nor company-owned; what you hand it can leave the machine. Lanes: `scripts/test_agy_walled_lanes.sh`.
+
 **On this machine, for public material only: `FH_AGY_ISOLATION=no-tools-agent`** (2026-11-19). This is the one
 marker the guard partly checks instead of taking on trust. Measured with canaries: a custom agent whose
 definition says `tools: []` made 0 file reads in 4 of 4 runs, while a control with the same body read

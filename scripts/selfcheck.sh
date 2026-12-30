@@ -1952,6 +1952,18 @@ else
   echo "FAIL  test_agy_remote_run_lanes.sh: agy_remote_run.sh present but its anchor is missing"
   fail=1
 fi
+
+# agy behind a wall (2026-12-30) — the only route the guard's «walled» marker opens; its lanes use a fake agy. macOS only: elsewhere they SKIP.
+if [ ! -f scripts/agy_walled.sh ]; then
+  _absent_subject_verdict "test_agy_walled_lanes.sh" "scripts/agy_walled.sh" || fail=1
+elif [ -f scripts/test_agy_walled_lanes.sh ]; then
+  if ! env -u FH_AGY_BIN -u FH_AGY_BOX -u FH_COMPANY_ROOTS -u FH_COMPANY_ROOTS_FILE bash scripts/test_agy_walled_lanes.sh < /dev/null; then
+    fail=1
+  fi
+else
+  echo "FAIL  test_agy_walled_lanes.sh: agy_walled.sh present but its anchor is missing"
+  fail=1
+fi
 # codex launch guard (2026-11-16) — refuses a codex verifier arm whose prompt/args/cwd name a company root.
 if [ ! -f scripts/codex_launch_guard.sh ]; then
   _absent_subject_verdict "test_codex_launch_guard_lanes.sh" "scripts/codex_launch_guard.sh" || fail=1

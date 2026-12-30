@@ -23,6 +23,10 @@
 # marker only if every read fails. Never on the host that holds company repositories, and never because
 # of `--sandbox`.
 #
+# WALLED (2026-12-30, macOS). FH_AGY_ISOLATION=walled is honoured only when the target is scripts/agy_walled.sh beside this guard. That script
+# runs agy with its tools behind macOS's own sandbox-exec, with a home and a sign-in of its own, and shows at every start that the company
+# roots and the home folder are closed; the marker opens nothing else. It is for material that is neither private nor company-owned.
+#
 # NO-TOOLS AGENT (2026-11-19, on this machine). FH_AGY_ISOLATION=no-tools-agent is the one marker the guard
 # can partly CHECK rather than take on trust. Measured 2026-11-19 with canaries: a custom agent whose
 # definition says `tools: []` made 0 file reads in 4 of 4 runs, while a control with the same body and no
@@ -49,6 +53,7 @@
 # Exit:   3 = refused, agy was not started · 2 = usage · 4 = no-tools-agent run voided (stdout empty)
 #         · otherwise agy's own exit code
 set -uo pipefail
+unset CDPATH
 [ $# -ge 1 ] || { echo "usage: agy_launch_guard.sh <agy-binary> [agy arguments...]" >&2; exit 2; }
 case "${FH_AGY_ISOLATION-}" in
   container|os-user) exec "$@" ;;
@@ -144,6 +149,12 @@ PY
              exit 4 ;;
       *) echo "AGY-VOID: the stream check did not run (${_v:-no output}) — the run was discarded (agy rc=$_arc)." >&2; exit 4 ;;
     esac ;;
+  walled)
+    _here="$(cd "$(dirname "$0")" && pwd -P)"
+    _tgt_dir="$(cd "$(dirname "$1")" 2>/dev/null && pwd -P)"
+    [ "$_tgt_dir/$(basename "$1")" = "$_here/agy_walled.sh" ] && [ -f "$_here/agy_walled.sh" ] && exec bash "$_here/agy_walled.sh" "${@:2}"
+    echo "AGY-REFUSED: FH_AGY_ISOLATION=walled is honoured only when the target is $_here/agy_walled.sh (got: $1)." >&2
+    exit 3 ;;
   remote-os-user)
     # Honoured for ONE route only: the target must be FH's remote runner beside this guard, which runs
     # agy as a separate OS user on another machine and itself refuses without a fresh canary receipt.
@@ -160,6 +171,7 @@ esac
   echo "  agy runs shell and file tools and sends their output to a cloud model, so it must not run where"
   echo "  company repositories are readable. Run it in a container or a separate OS user that sees only the"
   echo "  frozen inputs, then set FH_AGY_ISOLATION=container|os-user there — or use a tool-less API call."
-  echo "  On this machine, for public material only: FH_AGY_ISOLATION=no-tools-agent (a tools: [] agent, every run checked)."
+  echo "  On this machine, for public material only: FH_AGY_ISOLATION=no-tools-agent (a tools: [] agent, every run checked),"
+  echo "  or, with tools, on macOS: bash scripts/agy_walled.sh (agy sees one folder made for the run and nothing else of yours)."
 } >&2
 exit 3
