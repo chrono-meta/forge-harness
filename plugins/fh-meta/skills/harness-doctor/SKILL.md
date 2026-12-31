@@ -190,26 +190,30 @@ Always-loaded + pointer-illusion checks are mechanical (found 2026-07-12 — FH 
 # measures whichever harness you happen to be standing in (usually the hub, while diagnosing a
 # field target) — a wrong-target measurement that reports the hub's number as the target's.
 TARGET="${1:?pass the target root explicitly — cwd is not the target}"
+# characters, not bytes (`wc -c` counts a Korean letter as 3), read the way scripts/resident_cost.py reads them.
+# A file that cannot be read as UTF-8 is named and takes the "ok" away; it is never added as 0.
+T=0; BAD=0
+chars() { python3 -I -c 'import sys; print(len(open(sys.argv[1], encoding="utf-8").read()))' "$1" 2>/dev/null; }
+add() { N=$(chars "$1") && T=$((T + N)) || { N="?"; BAD=$((BAD + 1)); echo "UNMEASURED: $1 (not readable as UTF-8, or no python3)"; }; }
 # MEMORY-INDEX (reported SEPARATELY — see the memory-index row above; do NOT add it to T).
 # It is auto-loaded every session but lives outside $TARGET, so the $TARGET-rooted sum below is
 # structurally blind to it. Measured 2026-07-20: it was 55% the size of CLAUDE.md and invisible here.
 MEMSLUG=$(printf '%s' "$TARGET" | sed 's|^/||; s|/|-|g')
 MEMIDX="$HOME/.claude/projects/-$MEMSLUG/memory/MEMORY.md"
 if [ -f "$MEMIDX" ]; then
-  echo "memory-index: $(wc -c < "$MEMIDX") chars — $MEMIDX  (lever: /memory-hygiene, NOT salience-splitter)"
+  echo "memory-index: $(chars "$MEMIDX" || echo UNMEASURED) chars — $MEMIDX  (lever: /memory-hygiene, NOT salience-splitter)"
 else
   echo "memory-index: not found at $MEMIDX — report as UNMEASURED, not as 0 (a missing file is not an empty one)"
 fi
-T=0
 for f in "$TARGET/CLAUDE.md" "$TARGET/CLAUDE.local.md"; do
-  [ -f "$f" ] && T=$((T + $(wc -c < "$f")))
+  [ -f "$f" ] && add "$f"
 done
 # find | while, not a glob: an unmatched glob aborts under zsh, and a here-string of "" still yields
 # one empty line -> head -5 "" errors and the sum breaks. A scan that dies mid-run reports a LOW
 # number (= toward PASS), so guard the empty case explicitly.
 while IFS= read -r f; do
   [ -n "$f" ] || continue
-  head -5 "$f" | grep -q '^paths:' || T=$((T + $(wc -c < "$f")))
+  head -5 "$f" | grep -q '^paths:' || add "$f"
 done < <(find "$TARGET/.claude/rules" -name '*.md' 2>/dev/null)
 # DIRECT @-imports only (not transitive — a nested import chain is a named residual below).
 # Resolve against the IMPORTING FILE's own dir first, then ~/.claude/. SUM into T — never
@@ -220,14 +224,14 @@ for f in "$TARGET/CLAUDE.md" "$TARGET/CLAUDE.local.md"; do
   d=$(dirname "$f")
   for i in $(grep -oE '^@[A-Za-z0-9_./-]+' "$f" 2>/dev/null | sed 's/^@//'); do
     for c in "$d/$i" "$HOME/.claude/$i"; do
-      [ -f "$c" ] && { T=$((T + $(wc -c < "$c"))); echo "  +import $c: $(wc -c < "$c") chars"; break; }
+      [ -f "$c" ] && { add "$c"; echo "  +import $c: $N chars"; break; }
     done
   done
 done
 echo "always-loaded TOTAL ($TARGET): $T chars"
 # Verdict: the HIGHEST tripped threshold wins — 80k supersedes 40k. Reporting only the
 # S-tier row while >80k is a silent FAIL->CONDITIONAL_PASS downgrade.
-[ "$T" -gt 80000 ] && echo "  => M-tier (>80k)" || { [ "$T" -gt 40000 ] && echo "  => S-tier (>40k)" || echo "  => footprint ok"; }
+[ "$T" -gt 80000 ] && echo "  => M-tier (>80k)" || { [ "$T" -gt 40000 ] && echo "  => S-tier (>40k)" || { [ "$BAD" -eq 0 ] && echo "  => footprint ok" || echo "  => UNMEASURED: $BAD file(s) not counted, the total is a lower bound"; }; }
 # pointer-illusion: CLAUDE.md pointers targeting still-auto-loaded rules files (any filename shape)
 grep -oE '\.claude/rules/[A-Za-z0-9_./-]+\.md' "$TARGET/CLAUDE.md" 2>/dev/null | sort -u | while read -r p; do
   [ -f "$TARGET/$p" ] && echo "ILLUSION: $p (pointed-to AND always-loaded)"
