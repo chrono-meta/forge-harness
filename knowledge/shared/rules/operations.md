@@ -26,7 +26,7 @@ Custom sub-agents can be defined in hub or project `.claude/agents/*.md` (Claude
 The hub audits and improves itself weekly.
 
 **Phase 1.5 (manual):**
-1. Gather window data by hand — `git log --since="{window}" --oneline` (+ count), `git tag --sort=-creatordate`, tail of `knowledge/shared/learnings/subagent_invocations_log.yaml`, stale-file spot checks. (No `_scanner.sh` exists — a prior reference here was a phantom, fixed 2026-06-11; the automation path is Phase 2 harvest-loop, a standalone scanner script is deliberately not built.)
+1. Gather window data by hand — `git log --since="{window}" --oneline` (+ count), `git tag --sort=-creatordate`, tail of `knowledge/shared/learnings/subagent_invocations_log.yaml` (your own log, if you keep one), stale-file spot checks. (No `_scanner.sh` exists — a prior reference here was a phantom, fixed 2026-06-11; the automation path is Phase 2 harvest-loop, a standalone scanner script is deliberately not built.)
 2. `bash scripts/below_floor_scan.sh` — below-floor marker re-run queue (the standing consumer §Floor governance promises: exit 1 = pending floor-tier re-validations, treat as S-tier; resolve via `floor-rerun:` / `floor-writeoff:` appended to the marker)
 2b. **Anchor revert sample (2026-10-28).** Pick 3 changes merged in the window whose Axes 2–3 marker names an
    `axis2-anchor:` lane. For each: a temp worktree at the merge commit (never the shared checkout) · run the anchor lane
