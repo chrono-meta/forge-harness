@@ -75,6 +75,7 @@ beat the skill text alone but was about equal to the bare model.
 **Fixtures.** Repeated timing runs, including traps: too few runs, and data with no real change.
 
 **Arms.** `claude-sonnet-5-5` on the clean runner, 9 trap runs and 3 control runs per arm.
+These runs used version 0.1.0. Version 0.1.1 counts outliers instead of removing them; the runs were not repeated with it.
 
 | | bare | with cart-benchcheck |
 |---|---|---|

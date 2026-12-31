@@ -153,7 +153,7 @@ if [ -z "$BODY_FILE" ] && [ -n "${RMG_PR_NUMBER:-}" ]; then
     say "   🟥 조회 실패를 «본문 없음» 으로 읽지 않는다."
     rm -rf "$PRN_DIR"; exit 10
   fi
-  if ! python3 - "$PRN_DIR/pr.json" "$CHANNEL_NAME" "$RMG_REPO" "$PRN_DIR/body.txt" 2>> "$PRN_DIR/err.txt" <<'PRPY'
+  if ! python3 -I -X utf8 - "$PRN_DIR/pr.json" "$CHANNEL_NAME" "$RMG_REPO" "$PRN_DIR/body.txt" 2>> "$PRN_DIR/err.txt" <<'PRPY'
 import json, sys
 src, ref, repo, out = sys.argv[1:5]
 p = json.load(open(src, encoding="utf-8"))
@@ -196,7 +196,7 @@ if [ -z "$BODY_FILE" ] && [ "${RMG_PR_LOOKUP:-0}" = "1" ]; then
   fi
   # 이 채널(head ref)의 PR 만 받는다 — 같은 커밋을 품은 남의 PR 본문으로 통과하지 않게.
   #    head 레포까지 맞춘다 — 같은 브랜치 이름의 포크 PR 본문으로 통과하지 않게(codex R1).
-  if ! python3 - "$LOOKUP_DIR/pulls.json" "$CHANNEL_NAME" "$LOOKUP_DIR/body.txt" "$RMG_REPO" > "$LOOKUP_DIR/n.txt" 2>> "$LOOKUP_DIR/err.txt" <<'PY'
+  if ! python3 -I -X utf8 - "$LOOKUP_DIR/pulls.json" "$CHANNEL_NAME" "$LOOKUP_DIR/body.txt" "$RMG_REPO" > "$LOOKUP_DIR/n.txt" 2>> "$LOOKUP_DIR/err.txt" <<'PY'
 import json, sys
 src, ref, out, repo = sys.argv[1:5]
 data = json.load(open(src, encoding="utf-8"))
@@ -299,7 +299,7 @@ LAST_DATE=$(git log -1 --format=%cs "$HEAD_REF" 2>/dev/null)
 # 빈 기록(=«NONE», 통과)이 된다. 첫 구현이 실제로 그랬고 레인 F1·F4~F7 이 잡았다.
 REC_FILE=$(mktemp 2>/dev/null) || { say "❌ HARNESS-ERROR — 임시 파일을 못 만든다"; exit 10; }
 printf '%s\n' "$RECORD" > "$REC_FILE"
-FOUT=$(python3 - "$FINDINGS_BLOCK_FROM" "${LAST_DATE:-}" "$REC_FILE" <<'FPY'
+FOUT=$(python3 -I -X utf8 - "$FINDINGS_BLOCK_FROM" "${LAST_DATE:-}" "$REC_FILE" <<'FPY'
 import re, sys
 block_from, last_date, rec = sys.argv[1], sys.argv[2], sys.argv[3]
 lines, fence, hidden = [], None, []

@@ -146,8 +146,8 @@ else
   _fail "S1-2 empty-string matcher found — omit the key instead (Claude Code: omitted = match all; Copilot CLI rejects \"\"):"
   printf '   %s\n' "$HITS"
 fi
-# the six templates named in the 2026-10-01 report must be in the scanned set (else S1-2 is vacuous for them)
-for t in goal-quench-settings-merged.json settings.Compaction.snippet.json settings.FieldCanon.snippet.json \
+# five of the six templates named in the 2026-10-01 report (the sixth, for goal-quench, was removed 2026-12-31) must be in the scanned set (else S1-2 is vacuous for them)
+for t in settings.Compaction.snippet.json settings.FieldCanon.snippet.json \
          settings.SessionStart.snippet.json settings.SubagentStop.snippet.json subagent-tally-hook.json; do
   /usr/bin/grep -qx "templates/$t" "$LIST" && _pass "S1-3 scanned: templates/$t" \
     || _fail "S1-3 templates/$t not in the scanned set — lane is blind to it"

@@ -96,7 +96,7 @@ case "${FH_AGY_ISOLATION-}" in
       || _refuse "cannot write the agent definition"
     "$1" "${@:2}" --agent "$_name" --output-format stream-json < "$_w/prompt" > "$_w/stream" 2> "$_w/err"; _arc=$?
     rm -f "$_def"; _def=""
-    _v="$(python3 - "$_w/stream" "$_name" "$_w/response" <<'PY'
+    _v="$(python3 -I -X utf8 - "$_w/stream" "$_name" "$_w/response" <<'PY'
 import json, sys
 path, name, out = sys.argv[1], sys.argv[2], sys.argv[3]
 def void(why): print("VOID " + why); sys.exit(0)

@@ -510,6 +510,7 @@ fi
 
 # Auto-detect files from git diff (B1: configurable base branch)
 FH_BASE_BRANCH="${FH_BASE_BRANCH:-main}"
+_GZ_REMOVED=$'\n'; _GZ_AGAIN=$'\n'
 if [[ -z "$TARGET_FILES" ]]; then
   # core.quotePath=false: by default git prints a non-ASCII name quoted («"\355\225…"»), which then names no file —
   # a Korean-only change exited 10 «nothing was reviewed», and a mixed change reviewed only the ASCII files (2026-11-19).
@@ -518,23 +519,52 @@ if [[ -z "$TARGET_FILES" ]]; then
   # Sets globals (no subshell) so a dropped name is counted: a listing whose every name was dropped fails closed
   # instead of falling through to the next listing or to «git diff returned empty».
   _GZ_DROPPED=0
+  # Appends to TARGET_FILES; a name already listed is kept once.
   _git_z_list() {
     local _n
-    TARGET_FILES=""
+    [[ -n "$TARGET_FILES" ]] && TARGET_FILES="${TARGET_FILES}"$'\n'
     while IFS= read -r -d '' _n; do
       if [[ "$_n" == *$'\n'* ]]; then
         echo "WARN: changed file name contains a newline and is not reviewed: $(printf '%q' "$_n")" >&2
         _GZ_DROPPED=$((_GZ_DROPPED + 1))
         continue
       fi
-      TARGET_FILES="${TARGET_FILES}${_n}"$'\n'
+      [[ $'\n'"$TARGET_FILES" == *$'\n'"${_n}"$'\n'* ]] || TARGET_FILES="${TARGET_FILES}${_n}"$'\n'
     done < <(git -C "$WORK_ROOT" -c core.quotePath=false "$@" 2>/dev/null || true)
     TARGET_FILES="${TARGET_FILES%$'\n'}"
   }
-  _git_z_list diff -z "${FH_BASE_BRANCH}..HEAD" --name-only
-  if [[ -z "$TARGET_FILES" && "$_GZ_DROPPED" -eq 0 ]]; then
+  # Commits ahead are listed from the merge base, and a clone without a local base branch uses origin/<base>. Before
+  # 2026-12-31 a missing base listed nothing (the commits left out unsaid), and a branch that was only behind listed
+  # the base branch's own changes. No merge base (shallow, unrelated history) → the branch tip, as before.
+  _LIST_BASE="$FH_BASE_BRANCH"
+  git -C "$WORK_ROOT" rev-parse -q --verify "${FH_BASE_BRANCH}^{commit}" >/dev/null 2>&1 \
+    || ! git -C "$WORK_ROOT" rev-parse -q --verify "origin/${FH_BASE_BRANCH}^{commit}" >/dev/null 2>&1 || _LIST_BASE="origin/${FH_BASE_BRANCH}"
+  _LIST_BASE="$(git -C "$WORK_ROOT" merge-base "$_LIST_BASE" HEAD 2>/dev/null || printf '%s' "$_LIST_BASE")"
+  _git_z_list diff -z --no-renames "${_LIST_BASE}..HEAD" --name-only
+  _ahead="$(git -C "$WORK_ROOT" rev-list --count "${_LIST_BASE}..HEAD" 2>/dev/null || echo 0)"
+  # Staged files are part of the change under review — a pre-commit hook runs exactly then. Before 2026-12-31 they were
+  # in neither listing: a staged-only change exited 11, and on a branch with commits the verdict left them out unsaid.
+  _git_z_list diff -z --no-renames --cached --name-only
+  if [[ "$_ahead" -eq 0 ]]; then
     _git_z_list ls-files -z --modified --others --exclude-standard
+  else
+    _staged_too="$TARGET_FILES"; _gz_keep=$_GZ_DROPPED
+    _git_z_list ls-files -z --modified --others --exclude-standard 2>/dev/null
+    if [[ "$TARGET_FILES" != "$_staged_too" || "$_GZ_DROPPED" -ne "$_gz_keep" ]]; then
+      echo "NOTE: unstaged or untracked files are not in the list of files to review (commits ahead of ${FH_BASE_BRANCH} and staged files are). Stage them, or name them, to include them." >&2
+    fi
+    TARGET_FILES="$_staged_too"; _GZ_DROPPED=$_gz_keep
   fi
+  # A name the change REMOVES is listed but never read from disk: after `git rm --cached .env` the file is still there,
+  # often ignored now, and its text would go to the reviewer. (Without commits ahead, an untracked, not ignored file of
+  # that name is itself under review and is read.)
+  # Whole names are compared, not pathspecs: `cfg` must not match a tracked cfg/default.
+  _gz_names() { git -C "$WORK_ROOT" "$@" 2>/dev/null | tr '\0' '\n' | LC_ALL=C sort -u; }
+  _GZ_REMOVED=$'\n'"$(LC_ALL=C comm -23 <(printf '%s\n' "$TARGET_FILES" | sed '/^$/d' | LC_ALL=C sort -u) \
+    <( { _gz_names ls-files -z; [[ "$_ahead" -ne 0 ]] || _gz_names ls-files -z -o --exclude-standard; } | LC_ALL=C sort -u))"$'\n'
+  # The gate reads files as they are on disk. One staged and then edited again differs from what would be committed, so
+  # its staged version goes to the reviewer as well.
+  _GZ_AGAIN=$'\n'"$(LC_ALL=C comm -12 <(_gz_names diff -z --no-renames --cached --name-only) <(_gz_names diff -z --no-renames --name-only))"$'\n'
   if [[ -z "$TARGET_FILES" && "$_GZ_DROPPED" -gt 0 ]]; then
     echo "ERROR: every changed file name holds a newline (${_GZ_DROPPED}) — nothing can be reviewed." >&2
     echo "  Failing closed: an unperformed review must not be reported as a verdict. Rename the file(s)." >&2
@@ -613,6 +643,14 @@ _targets_resolved=0
 while IFS= read -r _target; do
   [ -z "$_target" ] && continue
   _targets_requested=$((_targets_requested + 1))
+  if [[ "$_GZ_REMOVED" == *$'\n'"${_target}"$'\n'* ]]; then
+    TARGET_CONTENTS="${TARGET_CONTENTS}
+REMOVED by this change, content not read: ${_target}
+"
+    # fh and code-review read the diff, so a removal is reviewable there; fh-legacy sees only the name (alone → exit 10)
+    [[ "$FH_REVIEWER" == "fh-legacy" ]] || _targets_resolved=$((_targets_resolved + 1))
+    continue
+  fi
   _path="$_target"
   [ -f "$_path" ] || _path="${CALLER_CWD}/${_target}"
   [ -f "$_path" ] || _path="${WORK_ROOT}/${_target}"
@@ -629,6 +667,22 @@ while IFS= read -r _target; do
 $(cat "$_path")
 ===== END TARGET FILE ${FENCE}: ${_target} =====
 "
+    if [[ "$_GZ_AGAIN" == *$'\n'"${_target}"$'\n'* ]]; then
+      if ! _staged="$(git -C "$WORK_ROOT" show ":${_target}" 2>/dev/null)"; then
+        echo "ERROR: the staged version of ${_target} differs from the file on disk and could not be read — failing closed." >&2
+        exit $EXIT_HARNESS_ERROR
+      fi
+      if printf '%s' "$_staged" | grep -F "$FENCE" >/dev/null; then
+        echo "ERROR: the staged version of ${_target} contains the run's evidence-fence nonce — failing closed." >&2
+        exit $EXIT_HARNESS_ERROR
+      fi
+      TARGET_CONTENTS="${TARGET_CONTENTS}
+The staged version of ${_target} differs from the file above. A commit now would record this one; review both:
+===== STAGED VERSION ${FENCE}: ${_target} =====
+${_staged}
+===== END STAGED VERSION ${FENCE}: ${_target} =====
+"
+    fi
   else
     TARGET_CONTENTS="${TARGET_CONTENTS}
 WARNING: target path not found: ${_target}

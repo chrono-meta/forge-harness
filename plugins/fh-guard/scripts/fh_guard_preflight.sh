@@ -45,7 +45,7 @@ esac
 reason=""
 if ! command -v python3 >/dev/null 2>&1; then
   reason="python3 is not on PATH"
-elif ! python3 -c 'import json; json.loads("{}")' >/dev/null 2>&1; then
+elif ! python3 -I -X utf8 -c 'import json; json.loads("{}")' >/dev/null 2>&1; then
   reason="python3 is on PATH but does not run (a store stub or a broken install)"
 fi
 [ -z "$reason" ] && exit 0

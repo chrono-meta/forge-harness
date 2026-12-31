@@ -63,23 +63,7 @@ If you already have a `settings.json`, merge the `hooks.Stop` array:
 }
 ```
 
-## Manual Apply (forge-harness)
-
-A pre-merged `settings.json` for the forge-harness repo is available at:
-
-```
-templates/goal-quench-settings-merged.json
-```
-
-To apply it manually (one command, run from the forge-harness repo root):
-
-```bash
-cp templates/goal-quench-settings-merged.json .claude/settings.json
-```
-
-This file preserves all existing `permissions` and `enabledPlugins` from the current `.claude/settings.json` and adds the `hooks.Stop` section.
-
-Note: `.claude/settings.json` is gitignored (local-only file), so this copy must be done manually on each machine.
+Add the entry to your own file. Do not replace the file: that would drop your permissions, plugins and other hooks.
 
 ## Verification Steps
 
@@ -147,6 +131,6 @@ ls .claude/goal-quench.* 2>/dev/null || echo "OK: all state files cleaned up"
 | Symptom | Likely cause | Fix |
 |---|---|---|
 | `.active` not created after `/goal-quench` | Skill not writing the file | Check SKILL.md `goal-quench` for file write step |
-| `.active` still present after session stop | Hook not installed / not firing | Re-run `cp templates/goal-quench-settings-merged.json .claude/settings.json`, restart Claude Code |
+| `.active` still present after session stop | Hook not installed / not firing | Add the `hooks.Stop` entry above to your own settings file, then restart Claude Code |
 | `.pending` created but no auto-trigger | pipeline-conductor not installed | Install or implement the skill; Claude will report the pending state |
 | Hook fires on every stop (not just goal-quench) | Expected — `[ -f "$f" ]` guard prevents false triggers when `.active` absent |

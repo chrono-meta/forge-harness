@@ -62,7 +62,7 @@ if [ ! -x "$PY" ]; then
   exit 3
 fi
 
-"$PY" - "$SETTINGS" "$TEMPLATES" "$ONLY" "$VERDICT_ONLY" <<'PY'
+"$PY" -I -X utf8 - "$SETTINGS" "$TEMPLATES" "$ONLY" "$VERDICT_ONLY" <<'PY'
 import glob, json, os, re, sys
 
 settings_path, tdir, only, verdict_only = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4] == "1"

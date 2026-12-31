@@ -36,7 +36,7 @@
 set -u
 
 RAW=$(cat)
-FILE=$(printf '%s' "$RAW" | python3 -c '
+FILE=$(printf '%s' "$RAW" | python3 -I -X utf8 -c '
 import json,sys
 try: d = json.load(sys.stdin)
 except Exception: sys.exit(0)
@@ -131,7 +131,7 @@ MSG="  ⚠️  STALE-CLONE $ROOT is behind $UPSTREAM by $BEHIND commit(s).
       before the next file: git -C '$ROOT' pull --ff-only  (or rebase your branch).
       found→extend applies at repo level too — check what upstream already has."
 
-if json_out=$(printf '%s' "$MSG" | PYTHONIOENCODING=utf-8 python3 -c '
+if json_out=$(printf '%s' "$MSG" | PYTHONIOENCODING=utf-8 python3 -I -X utf8 -c '
 import json, sys
 h = sys.stdin.read()
 print(json.dumps({

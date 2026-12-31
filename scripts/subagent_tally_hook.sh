@@ -44,7 +44,7 @@ T="${FH_TALLY_FILE:-$HUB/tracks/_meta/.subagent_dispatch_tally}"
 CLS="count"
 AT=""; SID=""
 if command -v python3 >/dev/null 2>&1; then
-  _r=$(python3 -c '
+  _r=$(python3 -I -X utf8 -c '
 import json, os, select, sys, time
 fd = 0; buf = b""; cap = 8 << 20; doubt = False
 t_end = time.monotonic() + 3.0  # < settings.json hook timeout 5 s — the kill would land BEFORE the append

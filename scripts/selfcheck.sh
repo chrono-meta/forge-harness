@@ -193,7 +193,7 @@ _package_mode() { [ ! -e .git ]; }
 # run the full suite. Eight suites below measure things only a git CHECKOUT has (a clone to make,
 # `.git/fh-claims`, docs/map, .github/workflows, .gitignore, `git ls-files`) — inside a tarball they
 # are not failing, they are unmeasurable. A suite that is MOSTLY consumer-relevant stays in and skips
-# only its checkout-bound lanes itself, by name (test_verdict_watermark_lanes.sh · test_probe_live_eval_lanes.sh do this). The consumer profile names each one it skips and prints
+# only its checkout-bound lanes itself, by name (test_verdict_watermark_lanes.sh does this). The consumer profile names each one it skips and prints
 # the list again at the end; it never counts them as PASS.
 # 🟥 The profile is honoured ONLY in package mode. Set in a checkout (CI, the author) it is ignored
 #    with a warning — otherwise one env var would silently shrink the required check.
@@ -202,7 +202,7 @@ if [ "${FH_SELFCHECK_PROFILE:-full}" = consumer ]; then
   if _package_mode; then _CONSUMER=1
   else echo "⚠️  FH_SELFCHECK_PROFILE=consumer IGNORED — this tree is a git checkout; running the full suite"; fi
 fi
-CHECKOUT_ONLY_SUITES="test_review_action_tally.sh test_fixture_guard_coverage_lanes.sh test_package_coverage_lanes.sh test_files_manifest_shipping_lanes.sh test_map_postprocess_lanes.sh test_remote_marker_gate_lanes.sh test_worktree_reclaim_lanes.sh test_sim_isolated_run_lanes.sh test_utterance_intake_lanes.sh test_precommit_pointer_index_lanes.sh test_selfcheck_shard_lanes.sh test_ci_validate_shard_count_lanes.sh test_prepush_marker_lookup_lanes.sh test_cartridge_layer_lanes.sh test_cartridge_export_lanes.sh test_skillvalue_ab_lanes.sh test_judgment_ab_lanes.sh"
+CHECKOUT_ONLY_SUITES="test_review_action_tally.sh test_fixture_guard_coverage_lanes.sh test_package_coverage_lanes.sh test_files_manifest_shipping_lanes.sh test_map_postprocess_lanes.sh test_remote_marker_gate_lanes.sh test_worktree_reclaim_lanes.sh test_sim_isolated_run_lanes.sh test_utterance_intake_lanes.sh test_precommit_pointer_index_lanes.sh test_selfcheck_shard_lanes.sh test_ci_validate_shard_count_lanes.sh test_prepush_marker_lookup_lanes.sh test_cartridge_layer_lanes.sh test_cartridge_export_lanes.sh test_skillvalue_ab_lanes.sh test_judgment_ab_lanes.sh test_probe_live_eval_lanes.sh test_live_eval_construct_lanes.sh"
 CONSUMER_SKIPPED=""
 _consumer_skip() { # $1 = suite basename · rc 0 = skip it (and it has been named)
   [ "$_CONSUMER" -eq 1 ] || return 1

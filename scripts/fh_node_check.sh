@@ -119,7 +119,7 @@ if [ -n "$_IS_MODE_D" ] && ! command -v python3 >/dev/null 2>&1; then
   # not found ≠ 0: without a JSON parser the registration verdict is unknown, not clean.
   COMPANION_NOTE="companion-load registration UNMEASURED (no python3 — cannot parse the hook config; do not read this as 'registered')"
 elif [ -n "$_IS_MODE_D" ]; then
-  python3 - "$FH" <<'PY' || COMPANION_NOTE="companion-load SessionStart not registered (Mode D — freshness + env-delta will not fire at turn 0)"
+  python3 -I -X utf8 - "$FH" <<'PY' || COMPANION_NOTE="companion-load SessionStart not registered (Mode D — freshness + env-delta will not fire at turn 0)"
 import json, os, sys
 hub = sys.argv[1]
 for p in (os.path.join(hub, ".claude", "settings.local.json"),

@@ -27,10 +27,11 @@ try {
     '\n✓ fh-gate installed — a governance gate for AI-written changes.\n' +
     '\n' +
     '  Try it on a change you already have:\n' +
-    '      npx fh-gate            # reviews your git diff, returns a typed verdict\n' +
-    '                             # PASS 0 · PENDING 1 · BLOCKED 2 · ESCALATE 3\n' +
-    '  Runs through your local `claude` CLI. Nothing staged? Stage something first —\n' +
-    '  with an empty diff it has nothing to review.\n' +
+    '      npx --package @chrono-meta/fh-gate fh-gate\n' +
+    '      # reviews your git diff, returns a typed verdict\n' +
+    '      # PASS 0 · PENDING 1 · BLOCKED 2 · ESCALATE 3\n' +
+    '  Runs through your local `claude` CLI. It reads commits ahead of main and\n' +
+    '  staged files; with no commits ahead, unstaged and new files too.\n' +
     '\n' +
     '⭐ Useful? A star helps others find it: https://github.com/chrono-meta/forge-harness\n' +
     '   (set FH_NO_BANNER=1 to silence this message)\n\n'

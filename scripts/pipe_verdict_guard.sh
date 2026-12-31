@@ -68,7 +68,7 @@ if [ "${1:-}" = "--stdin-raw" ]; then
 else
   RAW=$(cat)
   # PreToolUse payload. Absent/!Bash/unparseable → stay silent (see degrade direction above).
-  CMD=$(printf '%s' "$RAW" | python3 -c '
+  CMD=$(printf '%s' "$RAW" | python3 -I -X utf8 -c '
 import json,sys
 try: d = json.load(sys.stdin)
 except Exception: sys.exit(0)
@@ -203,7 +203,7 @@ fi
 # PYTHONIOENCODING=ascii was measured to kill the emission (silently restoring the exact delivery
 # loss this rewrite closes), and PYTHONUTF8=1 does NOT win over an explicit PYTHONIOENCODING
 # (measured by lane C4: the UTF8-mode pin still emitted 0 bytes under the ascii env).
-json_out=$(printf '%s' "$hits" | PYTHONIOENCODING=utf-8 python3 -c '
+json_out=$(printf '%s' "$hits" | PYTHONIOENCODING=utf-8 python3 -I -X utf8 -c '
 import json, sys
 h = sys.stdin.read()
 print(json.dumps({

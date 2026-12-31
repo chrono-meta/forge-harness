@@ -618,7 +618,7 @@ if [ "$_READS_STDIN" = "1" ] && [ -z "$TRANSCRIPT" ] && [ ! -t 0 ]; then
   # 쓰기는 seal 에서만 — digest 가 쓰면 진단 증거를 다음 프롬프트가 파괴한다(#10). 파싱은 전 모드.
   [ "$MODE" = "seal" ] && mkdir -p "$OUTDIR" 2>/dev/null && printf '%s' "$HOOK_JSON" > "$OUTDIR/.last_payload" 2>/dev/null
   if [ -n "$HOOK_JSON" ]; then
-    eval "$(printf '%s' "$HOOK_JSON" | python3 -c '
+    eval "$(printf '%s' "$HOOK_JSON" | python3 -I -X utf8 -c '
 import json,sys,shlex
 try: d=json.load(sys.stdin)
 except Exception: d={}

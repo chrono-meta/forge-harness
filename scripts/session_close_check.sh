@@ -140,7 +140,7 @@ if [ -z "$RCPT" ] || [ ! -s "$RCPT" ]; then
 elif ! command -v python3 >/dev/null 2>&1; then
   echo "ℹ️  ①-r receipts: UNMEASURED — python3 not found ($RCPT) — advisory, does not block"
 else
-  python3 - "$RCPT" <<'PYEOF' || echo "ℹ️  ①-r receipts: UNMEASURED — reader failed ($RCPT) — advisory, does not block"
+  python3 -I -X utf8 - "$RCPT" <<'PYEOF' || echo "ℹ️  ①-r receipts: UNMEASURED — reader failed ($RCPT) — advisory, does not block"
 import json, sys
 path = sys.argv[1]
 last, bad, total = {}, 0, 0

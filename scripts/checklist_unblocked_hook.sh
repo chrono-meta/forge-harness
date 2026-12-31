@@ -39,7 +39,7 @@ FINDINGS="$(printf '%s\n' "$OUT" | /usr/bin/grep 'is still open' | /usr/bin/sed 
 # 🟥 findings travel as ARGV, not stdin. A first draft used `python3 - <<'PY' <<<"$FINDINGS"` — two
 # redirects on one command, and the LAST one wins, so bash fed the findings in as the *script*
 # (`SyntaxError: invalid character '⚠'`). Named here because the failure was loud only by luck.
-python3 - "$FILE" "$FINDINGS" <<'PY'
+python3 -I -X utf8 - "$FILE" "$FINDINGS" <<'PY'
 import json, sys
 path, findings = sys.argv[1], sys.argv[2].strip()
 msg = (
