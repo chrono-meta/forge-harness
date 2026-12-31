@@ -142,6 +142,8 @@ echo "  (scanned: $_skills skill(s), $_agents agent(s))"
 # wiring time: the #611 HEAD ledger → ❌ (line 3090), the quoted fix → ✅.
 _LEDGERS="knowledge/shared/learnings/subagent_invocations_log.yaml"
 for f in $_LEDGERS; do
+  # The npm package does not carry this repository's work log; a git checkout must have it.
+  [ -f "$f" ] || [ -e .git ] || { echo "  SKIP  $f (not in the npm package)"; continue; }
   [ -f "$f" ] || { echo "  ❌ ledger missing: $f (not found ≠ empty)"; ERRORS=$((ERRORS + 1)); continue; }
   if [ -z "$PARSER" ]; then
     echo "  ⚠️  $f: UNCALIBRATED — no YAML parser, NOT verified"; UNCALIBRATED=$((UNCALIBRATED + 1)); continue

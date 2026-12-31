@@ -145,6 +145,11 @@ def cmd_pdf(pdf, outdir):
         raise HarnessError("pdfinfo could not read %s" % pdf)
     if int(m.group(1)) > MAX_PDF_PAGES:
         raise HarnessError("pdf has %s pages, more than %d — split it and check the parts; NOT read" % (m.group(1), MAX_PDF_PAGES))
+    # A link left in OUTDIR would send the write to the file it points at.
+    links = [p for i in range(1, int(m.group(1)) + 1) for p in (os.path.join(outdir, "page%d%s" % (i, x))
+             for x in (".png", ".layer.txt", ".read.json")) if os.path.islink(p)]
+    if links:  # CHECK:links
+        raise HarnessError("%s is a link — nothing was written; use an empty output folder" % links[0])
     try:
         cal = calibrate()
     except HarnessError as e:

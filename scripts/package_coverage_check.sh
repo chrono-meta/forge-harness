@@ -39,6 +39,9 @@ cd "$REPO_ROOT" || exit 1
 #   scripts/sync_to_be_lanes.sh             — forward-path lane suite for sync-to-be.sh, itself
 #       ACCEPTED_ABSENT above; added 2026-08-14, pmh-dev#69.
 ACCEPTED_ABSENT=(
+  # 2026-12-31 — this repository's own dispatch log. The documents that name it tell a reader to keep one of their own
+  #    («create if absent»); every script that reads it handles its absence. Ours went out with each package until 3.50.0.
+  "knowledge/shared/learnings/subagent_invocations_log.yaml"
   # 2026-11-30 — the cartridges' page. The cartridges install from this repository through the Claude Code
   #    marketplace and are left out of the npm package on purpose (the cartridge-layer check's CL5 asserts that
   #    npm packs none); their page links into their plugin folders, so shipping it alone would hand an npm

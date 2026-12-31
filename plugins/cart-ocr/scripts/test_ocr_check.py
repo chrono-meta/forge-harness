@@ -25,6 +25,7 @@ Lane groups (a probe targets one group):
   multi-engine    L13 two --engine files (two pages) -> a number read only on page 2 is VERIFIED, one off is DISAGREE
   channel         L6 also: two misreads that net to one digit -> the cell narrowing missed is UNCHECKED, never VERIFIED,
                       and the text output says UNCHECKED is not a pass
+  links           L14 a link in OUTDIR -> rc 2 and the file it points at is unchanged; without a link the page is written
   stdlib          L9  runs under python3 -S -I
 """
 import json, os, shutil, subprocess, sys, tempfile
@@ -44,6 +45,7 @@ PROBES = {  # group -> (exact text to remove or replace in ocr_check.py, replace
     "confusable": ('    ("confusable", lambda ex, st, f, et, tk: check_confusable(ex, st, f, et)),  # CHECK:confusable\n', ""),
     "engine": ('    ("engine", lambda ex, st, f, et, tk: check_engine(ex, st, f, tk)),  # CHECK:engine\n', ""),
     "calibration": ("    cal = calibrate()\n    data = {", "    cal = {\"pair\": \"none\", \"lines\": 0, \"exact\": 0}\n    data = {"),
+    "links": ("    if links:  # CHECK:links", "    if False:  # CHECK:links"),
     "pdf-layer": ("LAYER_CROSSCHECK = True  # CHECK:pdf-layer", "LAYER_CROSSCHECK = False  # CHECK:pdf-layer"),
 }
 
@@ -222,6 +224,20 @@ class Lanes:
             self.lane("pdf", "L12 text-layer page read -> check VERIFIED", r[1]["fields"].get("line1") == "VERIFIED")
             rc, out = self.run("pdf", os.path.join(fx, "pdf_scan.pdf"), os.path.join(self.tmp, "pn"))
             self.lane("pdf", "L12 image-only PDF -> ROUTE ocr no text layer, rc 0", rc == 0 and "ROUTE ocr — no text layer" in out)
+        # L14 links (needs poppler only)
+        if not shutil.which("pdftotext"):
+            self.skipped.append("L14 links: poppler not available here")
+        else:
+            pdf = os.path.join(self.plugin, "fixtures", "pdf_text.pdf")
+            ld, keep = os.path.join(self.tmp, "ln"), os.path.join(self.tmp, "keep.txt")
+            os.mkdir(ld); open(keep, "w").write("mine")
+            os.symlink(keep, os.path.join(ld, "page1.layer.txt"))
+            rc, out = self.run("pdf", pdf, ld)
+            self.lane("links", "L14+ a link in OUTDIR -> rc 2, the file it points at unchanged",
+                      rc == 2 and "is a link" in out and open(keep).read() == "mine")
+            od = os.path.join(self.tmp, "nl"); rc, out = self.run("pdf", pdf, od)
+            self.lane("links", "L14- no link -> rc 0 and the page's three files are written",
+                      rc == 0 and all(os.path.isfile(os.path.join(od, "page1" + x)) for x in (".png", ".layer.txt", ".read.json")))
         # L9 stdlib
         rc, out = self.run("check", self.put("s.json", T), py=[PY, "-S", "-I"])
         self.lane("stdlib", "L9 runs under python3 -S -I", rc == 0 and "FIELDS" in out)

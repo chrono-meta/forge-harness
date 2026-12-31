@@ -97,7 +97,6 @@
     "knowledge/shared/GLOSSARY.md",
     "knowledge/shared/dialogue",
     "knowledge/shared/harness-core",
-    "knowledge/shared/learnings/subagent_invocations_log.yaml",
     "knowledge/shared/patterns",
     "knowledge/shared/plugin-catalog",
     "knowledge/shared/rules",
