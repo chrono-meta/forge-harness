@@ -148,25 +148,27 @@ find .claude/rules/ -name "*.md" -mtime +90 2>/dev/null \
 
 ```bash
 if [ -f ".claude/settings.json" ]; then
-  hook_count=$(python3 -c "
-import json, sys
-try:
-    d = json.load(open('.claude/settings.json'))
-    hooks = d.get('hooks', [])
-    print(len(hooks))
-except:
-    print(0)
-" 2>/dev/null || echo 0)
-  if [ "$hook_count" -gt 0 ]; then
-    echo "HOOKS_FOUND: ${hook_count} hooks detected in settings.json"
-    python3 -c "
+  # An unreadable file, an unknown shape or a missing python3 is not 'no hooks' (2026-12-31: this block
+  # expected an old list shape, crashed on the current one, and the error was sent to /dev/null).
+  hook_list=$(python3 -c "
 import json
-d = json.load(open('.claude/settings.json'))
-for h in d.get('hooks', []):
-    event = h.get('event', 'unknown')
-    cmds = [c.get('command','') for m in h.get('matchers',[{}]) for c in m.get('hooks',[])]
-    print(f'  HOOK: event={event} | commands={cmds[:2]}')
-" 2>/dev/null
+hooks = json.load(open('.claude/settings.json', encoding='utf-8')).get('hooks', {})
+rows = []
+for event, groups in hooks.items():
+    assert isinstance(groups, list), event
+    cmds = []
+    for g in groups:
+        assert isinstance(g['hooks'], list), event
+        cmds += [h.get('command') or h['type'] for h in g['hooks']]
+    if cmds:
+        rows.append(f'  HOOK: event={event} | {len(cmds)} hooks, first two: {cmds[:2]}')
+print('\n'.join(rows) or 'NONE')
+" 2>/dev/null) || hook_list=UNMEASURED
+  if [ "$hook_list" = UNMEASURED ]; then
+    echo "4-4 UNMEASURED: settings.json hooks could not be read as {event: [{matcher, hooks: [...]}]}"
+  elif [ "$hook_list" != NONE ]; then
+    echo "HOOKS_FOUND in settings.json:"
+    printf '%s\n' "$hook_list"
     echo "AGENT_VIEW_WARN: above hooks do NOT fire in Agent View (claude agents)"
     echo "  Prescription: replace hook-dependent behavior with explicit skills"
   else
@@ -250,15 +252,20 @@ if [ -z "$recent_sessions" ]; then
 else
   sessions_90d=$(find tracks/ -name "session_*.md" -mtime -90 2>/dev/null)
 
-  ls plugins/fh-meta/skills/ 2>/dev/null | while IFS= read -r skill; do
+  # Every plugin's skills, not only fh-meta's (2026-12-31: 36 of the 55 shipped skills were looked at).
+  skills=$(find plugins -mindepth 4 -maxdepth 4 -path 'plugins/*/skills/*/SKILL.md' 2>/dev/null | sed 's|/SKILL\.md$||; s|.*/||' | sort -u)
+  [ -n "$skills" ] || echo "L5-A UNMEASURED: no plugins/*/skills/*/SKILL.md found here"
+  printf '%s\n' "$skills" | while IFS= read -r skill; do
     [ -n "$skill" ] || continue
+    # the whole name: «qp-run» in a record is not a call of «qp»
+    whole="(^|[^[:alnum:]_-])$skill([^[:alnum:]_-]|\$)"
     count=$(printf '%s\n' "$recent_sessions" | while IFS= read -r f; do
-              [ -f "$f" ] && grep -qi "$skill" "$f" 2>/dev/null && printf 'x\n'
+              [ -f "$f" ] && grep -qiE "$whole" "$f" 2>/dev/null && printf 'x\n'
             done | grep -c x || true)
     count=$(( ${count:-0} + 0 ))
     if [ "$count" -eq 0 ]; then
       count_90d=$(printf '%s\n' "$sessions_90d" | while IFS= read -r f; do
-                    [ -f "$f" ] && grep -qi "$skill" "$f" 2>/dev/null && printf 'x\n'
+                    [ -f "$f" ] && grep -qiE "$whole" "$f" 2>/dev/null && printf 'x\n'
                   done | grep -c x || true)
       count_90d=$(( ${count_90d:-0} + 0 ))
       if [ "$count_90d" -eq 0 ]; then

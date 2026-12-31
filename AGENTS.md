@@ -51,9 +51,9 @@ door wording and branch tests: `knowledge/shared/harness-core/fh_detail_protocol
 
 ## Agent Registry
 
-forge-harness ships 8 tracked agents. The user-mastery spectrum (`beginner` · `main-player` ·
-`expert`) plus `challenger` supplies multi-persona review; the remaining agents serve harness
-operations or steel-quench.
+forge-harness ships 14 tracked agents. The user-mastery spectrum (`beginner` · `main-player` ·
+`expert`) plus `challenger` supplies multi-persona review; the six `*-lens` agents are the
+screen-review cast of `persona-cast`; the remaining agents serve harness operations or steel-quench.
 
 | Agent | File | Role | Invoked by |
 |---|---|---|---|
@@ -65,6 +65,12 @@ operations or steel-quench.
 | `hub-persona-auditor` | `plugins/fh-meta/agents/hub-persona-auditor.md` | External-facing pre-publication persona audit | `harness-pr-reviewer`, `sim-conductor`, direct |
 | `quench-challenger` | `plugins/fh-commons/agents/quench-challenger.md` | Steel-quench attack plus concrete fix direction | `steel-quench` Wave 1, `install-doctor`, `marketplace-gate` |
 | `persona-innovator` | `plugins/fh-meta/agents/persona-innovator.md` | Naming gaps, frame proposals, frontier signals | `sim-conductor` Area A, `harvest-loop`, direct |
+| `designer-lens` | `plugins/fh-commons/agents/designer-lens.md` | Designer's view of a screen: layout, hierarchy, states, consistency | `persona-cast`, direct |
+| `ux-writer-lens` | `plugins/fh-commons/agents/ux-writer-lens.md` | UX writer's view: do buttons, titles and errors say what to do next | `persona-cast`, direct |
+| `fe-dev-lens` | `plugins/fh-commons/agents/fe-dev-lens.md` | Front-end view: where a screen's implementation tends to go wrong | `persona-cast`, direct |
+| `be-dev-lens` | `plugins/fh-commons/agents/be-dev-lens.md` | Back-end view: do the API, data and permission contracts a screen assumes hold | `persona-cast`, direct |
+| `qa-lens` | `plugins/fh-commons/agents/qa-lens.md` | QA view: missing cases, places that cannot be reproduced | `persona-cast`, direct |
+| `a11y-lens` | `plugins/fh-commons/agents/a11y-lens.md` | Accessibility view: keyboard, screen reader, low vision, colour, cognitive load | `persona-cast`, direct |
 
 Machine-readable mirror: `.claude/registry/agent_cards.json`.
 
@@ -89,9 +95,16 @@ Machine-readable mirror: `.claude/registry/agent_cards.json`.
 | `beginner` | Read |
 | `main-player` | Read, Grep, Glob |
 | `expert` | Read, WebSearch, WebFetch |
+| `designer-lens` | Read, Grep, Glob |
+| `ux-writer-lens` | Read, Grep, Glob |
+| `fe-dev-lens` | Read, Grep, Glob |
+| `be-dev-lens` | Read, Grep, Glob |
+| `qa-lens` | Read, Grep, Glob |
+| `a11y-lens` | Read, Grep, Glob |
 
-The table is the whole roster — all eight agents above appear here. *Three were missing until
-2026-08-11; the omission read as "unrestricted" to anyone checking this page, which is the wrong
+The table is the whole roster — all fourteen agents above appear here, and
+`scripts/test_agent_tools_pin_lanes.sh` (T3) compares both tables with the files. *Three were missing
+until 2026-08-11 and six until 2026-12-31; the omission read as "unrestricted" to anyone checking this page, which is the wrong
 default for a table whose subject is restriction.* Cross-check with the files themselves rather
 than trusting either side alone: the same audit found `challenger` documented here with a tool set
 its file never declared at all.

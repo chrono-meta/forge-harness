@@ -147,7 +147,7 @@ RC=$?
 # non-zero CLI that answered only some is a degraded run (exit 3), because the missing answers and the
 # crash have the same cause and "fewer verdicts" would otherwise read as "fewer problems".
 ASKED=$(grep -c '^{' "$WORK/findings.jsonl" 2>/dev/null); ASKED=${ASKED:-0}
-MODE="$MODE" /usr/bin/python3 - "$WORK/raw.txt" <<'PY'
+MODE="$MODE" /usr/bin/python3 -I -X utf8 - "$WORK/raw.txt" <<'PY'
 import json, os, sys
 allowed = (("confirmed", "false-positive", "needs-debate") if os.environ["MODE"] == "verify"
            else ("correct-drop", "wrong-drop", "uncertain"))
