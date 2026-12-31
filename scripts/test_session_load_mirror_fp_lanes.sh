@@ -218,6 +218,16 @@ lp=$!; for i in $(seq 1 40); do left_tmp && break; sleep 0.1; done
 left_tmp || bad "L19 control — the load never made its temp dir"
 kill -TERM "$lp" 2>/dev/null; wait "$lp" 2>/dev/null
 left_tmp && bad "L19 a stopped load left its temp dir" || ok "L19 a stopped load leaves no temp dir"
+# L19b the same at the worst moment, without a race: this mktemp makes the dir and stops the load before it returns.
+mkdir -p "$T/ttb" "$T/mkshim"; REALMK=$(command -v mktemp)
+printf '#!/bin/bash\nd=$("%s" "$@") || exit 1\nfor i in $(seq 1 100); do [ -s "%s" ] && break; sleep 0.05; done\nkill -TERM "$(cat "%s")"; touch "%s"; printf "%%s\\n" "$d"\n' \
+  "$REALMK" "$T/ttb.pid" "$T/ttb.pid" "$T/ttb.hit" > "$T/mkshim/mktemp"; chmod +x "$T/mkshim/mktemp"
+printf '{"source":"startup"}' | TMPDIR="$T/ttb" FH_LOAD_DEADLINE=9 PATH="$T/mkshim:$PATH" HUB_DIR="$HUB" BE_DIR="$BE" bash "$SUBJECT" >/dev/null 2>&1 &
+lp=$!; echo "$lp" > "$T/ttb.pid"; wait "$lp" 2>/dev/null
+for i in $(seq 1 40); do [ -e "$T/ttb.hit" ] && break; sleep 0.05; done
+if [ ! -e "$T/ttb.hit" ]; then bad "L19b control — the stop was never sent"
+elif [ -n "$(find "$T/ttb" -name 'fhsl.*' -print 2>/dev/null)" ]; then bad "L19b stopped while the temp dir was being made: the dir is left"
+else ok "L19b stopped while the temp dir was being made: nothing is left"; fi
 
 # L16/L17 busy folders: counted, never silently shortened; handoff/ in full. Closed items stay mapped.
 mkdir -p "$BE/tracks-meta/busy"

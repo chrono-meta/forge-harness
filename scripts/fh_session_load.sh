@@ -37,7 +37,15 @@ _mk_tmp() {   # FH_LOAD_TMP_ROOTS = test seam
   local r; for r in ${FH_LOAD_TMP_ROOTS:-"${TMPDIR:-/tmp}" /tmp}; do mktemp -d "$r/fhsl.XXXXXX" 2>/dev/null && return 0; done
   return 1
 }
-if [ ! -d "${_FH_LOAD_TMP:-}" ] && command -v perl >/dev/null 2>&1 && _FH_LOAD_TMP="$(_mk_tmp)"; then
+_outer=""
+if [ ! -d "${_FH_LOAD_TMP:-}" ] && command -v perl >/dev/null 2>&1; then
+  # The cleanup is set before the dir exists: a hook stopped right after mktemp left its dir behind (lane L19 red twice
+  # on CI, 2026-12-31).
+  _FH_LOAD_TMP=""; _pp=""
+  trap '[ -z "$_pp" ] || { kill "$_pp" 2>/dev/null; wait "$_pp" 2>/dev/null; }; [ -z "$_FH_LOAD_TMP" ] || rm -rf "$_FH_LOAD_TMP"; exit 143' TERM INT HUP
+  if _FH_LOAD_TMP="$(_mk_tmp)"; then _outer=1; else trap - TERM INT HUP; fi
+fi
+if [ -n "$_outer" ]; then
   export _FH_LOAD_TMP
   _dl="${FH_LOAD_DEADLINE:-15}"; case "$_dl" in ''|*[!0-9]*|0) _dl=15 ;; esac
   # The child keeps its own alarm (it survives exec) in case this parent is killed first.
@@ -48,7 +56,6 @@ if [ ! -d "${_FH_LOAD_TMP:-}" ] && command -v perl >/dev/null 2>&1 && _FH_LOAD_T
     alarm $t; waitpid($p, 0); exit(($? & 127) ? 128 + ($? & 127) : $? >> 8)' \
     "$_dl" "${BASH:-bash}" "${BASH_SOURCE[0]}" "$@" > "$_FH_LOAD_TMP/out" <&0 &
   _pp=$!   # background + wait, so a signal to this shell is acted on at once
-  trap 'kill "$_pp" 2>/dev/null; wait "$_pp" 2>/dev/null; rm -rf "$_FH_LOAD_TMP"; exit 143' TERM INT HUP
   wait "$_pp"; _rc=$?
   if [ "$_rc" -ne 0 ]; then
     if [ "$_rc" -eq 124 ]; then _why="stopped at its ${_dl}s limit"; else _why="ended early (rc=$_rc)"; fi
