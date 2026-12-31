@@ -27,21 +27,23 @@ chk() { # chk <name> <got> <want>
   else fail=$((fail+1)); printf '  ❌ %-58s got=%s want=%s\n' "$1" "$2" "$3"; fi
 }
 
-block() { # block <section heading> → the first ```bash fence after it
-  python3 - "$DETAIL" "$1" <<'PY'
+block() { # block <section heading> [all] → the first ```bash fence after it, or every one up to the next «## »
+  python3 - "$DETAIL" "$1" "${2:-first}" <<'PY'
 import sys
 s = open(sys.argv[1], encoding="utf-8").read().split("\n")
-i = s.index("## " + sys.argv[2])
-while not s[i].startswith("```bash"):
+i = s.index("## " + sys.argv[2]) + 1
+found = 0
+while i < len(s) and not (found and (sys.argv[3] != "all" or s[i].startswith("## "))):
+    if s[i].startswith("```bash"):
+        j = s.index("```", i + 1)
+        print("\n".join(s[i + 1:j]))
+        found += 1; i = j
     i += 1
-j = i + 1
-while s[j] != "```":
-    j += 1
-print("\n".join(s[i + 1:j]))
+sys.exit(0 if found else 1)
 PY
 }
 block "§Step4-Baseline-Bash" > "$T/step4.sh" || { echo "HARNESS-ERROR: cannot extract §Step4-Baseline-Bash"; exit 10; }
-block "§Mode-D-Companion-Setup" > "$T/moded.sh" || { echo "HARNESS-ERROR: cannot extract §Mode-D-Companion-Setup"; exit 10; }
+block "§Mode-D-Companion-Setup" all > "$T/moded.sh" || { echo "HARNESS-ERROR: cannot extract §Mode-D-Companion-Setup"; exit 10; }
 grep -q 'core.hooksPath templates/.git-hooks' "$T/step4.sh" || { echo "HARNESS-ERROR: step4 block has no gate install"; exit 10; }
 grep -q 'settings.local.json' "$T/moded.sh" || { echo "HARNESS-ERROR: Mode-D block has no settings.local.json write"; exit 10; }
 cat > "$T/edit_json.py" <<'PY'

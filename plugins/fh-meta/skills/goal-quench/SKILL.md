@@ -125,7 +125,7 @@ The clean-streak graduation above governs **unattended-no-review** operation (ru
 
 ## One-Time Setup (required)
 
-**Claude Code runtime**: merge the Stop-hook snippet from `templates/goal-quench-hook-setup.md` into `.claude/settings.json`, and gitignore the two state files. Recovery flags exist for hook failures: `/goal-quench --verify` (Phase 3 only, manual trigger) and `/goal-quench --recover` (interrupted /goal — promotes `.active` → `.pending`).
+**Claude Code runtime**: show the user the Stop-hook snippet from `templates/goal-quench-hook-setup.md` and, on a yes, merge it into `.claude/settings.json` and gitignore the two state files. Recovery flags exist for hook failures: `/goal-quench --verify` (Phase 3 only, manual trigger) and `/goal-quench --recover` (interrupted /goal — promotes `.active` → `.pending`).
 
 **Codex runtime**: do not replace Codex's native goal/session capability with goal-quench state files — use `fh-gate`/`fh-goal` as post-run governance wrappers instead.
 

@@ -92,17 +92,17 @@ When queried for a specific capability (e.g., "adversarial reviewer for bash cod
 1. **Installed locally** — `.claude/agents/`, `plugins/` in current cwd
 2. **FH native skills** — always-loaded knowledge in `plugins/fh-meta/` and `plugins/fh-commons/`
 3. **Claude Code marketplace** — `claude plugin list --available --json` (marketplace plugins; `--available` **requires** `--json`) + `claude plugin marketplace list` to see which marketplaces are even configured. There is **no** CLI keyword-search subcommand — filter the JSON yourself, and fall back to the known CC registry (see verified targets above) for anything not in a configured marketplace
-4. **Codex marketplace** — `npx --yes @openai/codex plugin list --available --json` (optionally `-m <marketplace>`) + `npx --yes @openai/codex plugin marketplace list`. Same limitation: no keyword search, filter the JSON
+4. **Codex marketplace** — only when `command -v codex` finds it: `codex plugin list --available --json` (optionally `-m <marketplace>`) + `codex plugin marketplace list`. Same limitation: no keyword search, filter the JSON. Not installed → the lane is `SKIPPED: codex not installed`; do not fetch it with `npx` to look
 5. **npm ecosystem** — `@chrono-meta/`, `@anthropic/`, and other known-quality scoped packages
 
-⚠️ **A failed or empty discovery lane is NOT "no candidates".** Both CLIs above list only *configured* marketplaces, and a non-zero exit / empty array means the lane did not answer — not that nothing exists. Report each lane's state explicitly (`EXECUTED` / `EMPTY` / `FAILED: <stderr>`) and never render a `FAILED` lane as a zero result; a lane that could not run must be re-run or replaced by the web-search fallback (Priority 3) before you tell the user nothing was found.
+⚠️ **A failed or empty discovery lane is NOT "no candidates".** Both CLIs above list only *configured* marketplaces, and a non-zero exit / empty array means the lane did not answer — not that nothing exists. Report each lane's state explicitly (`EXECUTED` / `EMPTY` / `SKIPPED: <why>` / `FAILED: <stderr>`) and never render a `SKIPPED` or `FAILED` lane as a zero result; a lane that failed must be re-run or replaced by the web-search fallback (Priority 3) before you tell the user nothing was found.
 
 **Discovery priority**: built-in (Tier 0) > installed > FH native > Tier 1 (any platform) > Tier 2 > Tier 3 > Tier 4
 **Tier 0 guard**: FH native wins over a built-in only when the FH skill adds governance the built-in lacks (e.g. `/goal` → `goal-quench` adds budget+quality gates; code diff review stays with built-in `/code-review`, FH-asset coherence with `harness-pr-reviewer`)
 
 **When sim-conductor chains here for persona discovery**: apply the same platform-aware search scoped to persona/simulation/review capability tags. Return discovered agents with their Tier rating so sim-conductor can decide whether to install or use a built-in brief.
 
-For discovery bash commands (`claude plugin list --available --json`, `npx --yes @openai/codex plugin list --available --json`, npm scoped search), see `SKILL_detail.md §Discovery-Bash`.
+For discovery bash commands (`claude plugin list --available --json`, `codex plugin list --available --json`, npm scoped search), see `SKILL_detail.md §Discovery-Bash`.
 
 ### Step 2.6: Quality Validation Signals
 
@@ -224,9 +224,9 @@ All Steps 0~5 completed
   — mandatory-pass: the table exists with all three columns populated
 
 + Every discovery lane reported with an explicit state
-  (EXECUTED / EMPTY / FAILED: <stderr>)
-  — measured: count lanes attempted vs lanes reporting a state; the two
-    numbers must match. A FAILED lane rendered as "no candidates" is a FAIL
+  (EXECUTED / EMPTY / SKIPPED: <why> / FAILED: <stderr>)
+  — measured: count the lanes in the discovery order vs lanes reporting a state; the two
+    numbers must match. A SKIPPED or FAILED lane rendered as "no candidates" is a FAIL
     of this condition, not a pass — the CLI lanes have no keyword search and
     see only configured marketplaces, so an empty result is routinely a
     non-answer rather than an absence (`not found` != `0`)

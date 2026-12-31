@@ -115,8 +115,11 @@ else bad "D5 elephant opt-in" "rc=$RC $(grep ELEPHANT "$TMPROOT/d5.out") calls=$
 
 gate d6 FH_GATE_EXEC=on
 grep '^FH_GATE_E1: ' "$TMPROOT/d6.out" > "$TMPROOT/d6.e1" 2>/dev/null
-# the layer ran: E0 says «ran» (the fixture has no target lane, so E1 legitimately says «no target lane found»)
-if [ "$RC" -eq 0 ] && has d6 'FH_GATE_E0: ran' && [ -s "$TMPROOT/d6.e1" ] && ! grep -qF 'off by default' "$TMPROOT/d6.e1" && ! grep -qF 'FH_GATE_EXEC=off' "$TMPROOT/d6.e1"; then ok "D6 FH_GATE_EXEC=on (opt-in) → E1 is not «off by default»"
+# the layer ran: E0 says «ran» (the fixture has no target lane, so E1 legitimately says «no target lane found»). The npm package
+# leaves the E0 scanner out on purpose (scripts/package_coverage_check.sh), and there E0 has to say exactly that.
+# E1 has to have looked for a lane in both cases.
+e0='FH_GATE_E0: ran'; [ -f "$HERE/pipefail_earlyexit_scan.sh" ] || e0='FH_GATE_E0: not-run — NOT RUN (scanner not shipped here'
+if [ "$RC" -eq 0 ] && has d6 "$e0" && grep -qF 'no target lane found' "$TMPROOT/d6.e1" && ! grep -qF 'off by default' "$TMPROOT/d6.e1" && ! grep -qF 'FH_GATE_EXEC=off' "$TMPROOT/d6.e1"; then ok "D6 FH_GATE_EXEC=on (opt-in) → E1 is not «off by default»"
 else bad "D6 exec opt-in" "rc=$RC $(grep -E '^FH_GATE_E[01]' "$TMPROOT/d6.out" | tr '\n' '|')"; fi
 
 # D8 — cross with nothing set: the legs report the execution layer «off by default», not «FH_GATE_EXEC=off»
@@ -381,7 +384,7 @@ fi
 # D12 — the same lane file run from a copy with no action.yml (an installed package's shape) must SKIP D7 by name,
 #       exit 0 and print no PASS for it (3.45.0 shipped this lane failing there: pmh-dev intake 2026-11-21).
 if [ -z "${FHGD_INNER:-}" ]; then
-  mkdir -p "$TMPROOT/pkg"; cp -R "$HERE" "$TMPROOT/pkg/scripts"
+  mkdir -p "$TMPROOT/pkg"; cp -R "$HERE" "$TMPROOT/pkg/scripts"; rm -f "$TMPROOT/pkg/scripts/pipefail_earlyexit_scan.sh"   # the package has neither
   if [ -e "$TMPROOT/pkg/action.yml" ]; then bad "D12 package-shape copy" "action.yml present in the copy — the fixture is not package-shaped"
   else
     ( cd "$TMPROOT/pkg" && FHGD_INNER=1 bash scripts/test_fh_gate_defaults_lanes.sh ) > "$TMPROOT/d12.out" 2>&1 < /dev/null; d12rc=$?

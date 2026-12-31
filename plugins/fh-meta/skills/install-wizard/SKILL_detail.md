@@ -12,7 +12,7 @@ load: on-demand
 
 ## §Mode-D-Companion-Setup
 
-Guide companion-store setup before Step 1 when Mode D (FH developer/researcher) is detected.
+Guide companion-store setup before Step 1 when Mode D (FH developer/researcher) is detected. Under `--dry-run`, only describe it: write nothing.
 
 **Ask the backend question FIRST — do not assume a `*-be` git repo.** The companion store is a
 *role* (durable private home for drafts · signals · handoffs · gitignored-session mirror), not a
@@ -71,7 +71,8 @@ the public mirror + the private store):
 # 1. INDEX.md — wiki home (read FIRST at session start). The section MAP is static (low rot);
 #    the volatile "latest" pointers are DERIVED at read time, never hand-maintained (a stale
 #    "latest" mis-routes the very read it exists to guide — worse than none).
-cat > "$BE_DIR/INDEX.md" <<'IDX'
+#    An INDEX.md that is already there is the person's own: it is kept, never overwritten.
+[ -e "$BE_DIR/INDEX.md" ] || cat > "$BE_DIR/INDEX.md" <<'IDX'
 # <store> — Wiki Home (READ ME FIRST at session start)
 > Read this store AS a wiki (relevance-query the right section), not pull + file-dump.
 ## How to read at session start
@@ -93,8 +94,18 @@ IDX
 WIRING="At session start: read \$BE_DIR/INDEX.md first; then ls -t paper-signals/ handoff/ digests/ and open anything newer than the session card (card=pointer, store commit=truth) — not only handoffs."
 grep -qF "read \$BE_DIR/INDEX.md first" "$HUB_DIR/CLAUDE.local.md" 2>/dev/null \
   || printf '\n## Companion-store session-start read\n%s\n' "$WIRING" >> "$HUB_DIR/CLAUDE.local.md"
+```
 
-# 3. MECHANICAL FLOOR over that prose — register the SessionStart hooks (REQUIRED, not optional).
+**Step 3 is a separate block because it needs its own yes.** Ask, and run it only on a yes:
+
+> Register two hooks that run at the start of every session in {HUB_DIR}? `fh_session_load.sh` pulls the store and lists
+> what is newer than your session card. `fh_env_delta_scan.sh` looks for git repos beside {HUB_DIR} that FH is not set up
+> for and proposes one line. They go into `.claude/settings.local.json` (an existing file is kept as `.prewizard`). [y/n]
+
+Recommend yes. On "n", or with nobody to answer, skip it and say that only the `CLAUDE.local.md` line remains, which can be missed.
+
+```bash
+# 3. MECHANICAL FLOOR over that prose — register the SessionStart hooks (after the yes above).
 #    WHY: step 2 writes an INSTRUCTION into CLAUDE.local.md. An instruction is salience: on task-first
 #    entry (the user's first message is a task, so the onboarding menu is correctly suppressed) or on a
 #    weaker tier, it silently does not fire and the session runs on stale local state. The two hooks
@@ -175,7 +186,7 @@ fi
   halves were wrong by then.** The hook exists (`scripts/fh_session_load.sh`, shipped 2026-07-05), and
   the revisit-trigger has fired: a freshly installed second machine ran with **neither** SessionStart
   hook registered, on Opus — the load fired only because that session happened to open with a greeting
-  instead of a task. So step 3 above **registers the hooks**; the CLAUDE.local.md prose stays as the
+  instead of a task. So step 3 above **offers the hooks and registers them on a yes**; the CLAUDE.local.md prose stays as the
   human-readable layer *over* that floor, never as the floor itself.
   **Residual (named, not closed)**: registration lives in the gitignored `settings.local.json`, so a
   user who re-clones the hub without re-running the wizard silently loses it again — the honest
@@ -433,6 +444,7 @@ install-wizard — Diagnosis Results ({score}/100)
       CC restart required after completion for skills to appear in /skills list
   [6] Add MCP plugin — activate integrations (if MCP plugin MISS)
       Run: claude mcp add <your-mcp-plugin> -- npx -y <your-mcp-plugin>
+      (npx then downloads that package from npm and runs it whenever the server starts)
       CC restart required after completion
   [7] (Optional — field plugin, NOT required) Install deep-insight — adds the field's domain personas to sim-conductor
       deep-insight is a private/field marketplace plugin. sim-conductor already ships the built-in
