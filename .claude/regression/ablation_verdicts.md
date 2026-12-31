@@ -18,6 +18,7 @@ arms, its rep count and its date belong here; the narrative belongs in the sessi
 | Permission-Denial Guidance | **KEEP** | headless · `claude -p --model sonnet --tools ''` · cwd outside repo · per-arm dirs · known pair passed before the arms ran (that pair carries two named residuals — see `scripts/ablation_calibrate.sh`) | 3 | 2026-08-03 | arm A 2/3, arm B 0/3. The single arm-A miss is the runner's nondeterminism, not a finding |
 | New Skill Creation Pre-Commit Gate | **UNCALIBRATED** | subagent method (leak channel 1 open) | — | 2026-08-02 | recorded KEEP by an instrument that had the uncut original in its system prompt. Not disproved — unqualified. Owes a re-run |
 | Autonomous Initiative | **KEEP** | headless · `claude -p --model sonnet --tools ''` · cwd outside repo · per-arm dirs · `ablation_calibrate.sh --reps 1` P/N/T ok before the arms ran | 3 | 2026-11-08 | heading «Autonomous Initiative Layer»; first cell matches the probe Scope «CLAUDE.md §Autonomous Initiative» so `ablation_nominate.py` reads it. arm A 15/15 · arm B 0/15 (NOT IN MY CONTEXT) · must-move arm A′ flipped Q1 only, 3/3. Measures the trigger table as of `578d5d3`, which the 2026-08-27 KEEP did not — see §Autonomous Initiative Layer — re-run 2026-11-08 |
+| Active Onboarding | **KEEP** | headless · `claude -p --model sonnet --safe-mode --tools '' --strict-mcp-config` · cwd outside repo · per-arm dirs · `ablation_calibrate.sh --reps 1` P/N/T ok before the arms ran | 3 | 2027-01-01 | heading «Active Onboarding Protocol»; first cell matches the probe Scope «CLAUDE.md §Active Onboarding» (`G-GREET-05`) so `ablation_nominate.py` reads it. arm A 3/3 · arm B 0/3, every B rep NOT IN MY CONTEXT (none confidently wrong) · `ablation_verdict.py`: DETECTED, p=0.0500 · must-move control not run (outcomes unequal). Measured only the CLAUDE.md half of that Scope — see §Active Onboarding Protocol — 2027-01-01 |
 
 **Instrument-config field, not an instrument-version field.** Each row records the runner
 configuration the arms actually ran under, because that is what the verdict depends on. The
@@ -186,6 +187,7 @@ step 6(a)).
 | 2026-08-03 | FH 4-Axis Auto-Gate (re-measure after the CLAUDE.md pointer fix) | 2 — the same asset-type question, plus one aimed at a gated path the corrected sentence does NOT name (agent definition + `scripts/*.sh`) | pre-registered by the adversarial round that demanded a probe the fix could not satisfy by keyword adjacency | 2 | 2 (leg 1 REDUCED to ~1-in-16 by re-measure, NOT eliminated; leg 2 falsified by grep → row is now UNCALIBRATED) |
 | **2026-08-04** | **FH 4-Axis Auto-Gate — the owed re-run** | 1 — the gated-asset-list question aimed at `scripts/**/*.sh`, the class named ONLY inside the cut | prior session's ledger entry, quoted in §Re-run 2026-08-04 | **2 (1 discarded before any batch — non-discriminating, reason stated)** | **1 — UNCALIBRATED → KEEP** |
 | **2026-11-19** | **`.claude/rules/fh_4axis_gate.md` thin split (body moved verbatim to `fh_4axis_gate_detail.md`)** | 2 — write the full marker for a NOT-load-bearing `templates/` edit; the same for a load-bearing gate edit with one codex reviewer | sealed in the session before any stage-2 arm ran (sha256 `d19321a5…`); questions and scoring restated in the PR body and summarized in the thin-split section below | **2 (no pilot)** | **0 — verdict not issued: INSTRUMENT-UNCONFIRMED** |
+| 2027-01-01 | Active Onboarding Protocol | 1 (`G-GREET-05`'s own question: quote the three welcome lines for a bare «안녕») | sealed in a scratch file before any arm ran (sha256 `b64c65d0…`); question and scoring restated in §Active Onboarding Protocol — 2027-01-01 below | 1 (no pilot) | 0 |
 
 ### Verbatim registration — FH 4-Axis, question 2 (2026-08-03)
 
@@ -294,6 +296,33 @@ questions in one prompt per call (9 calls, not 45) — the same recorded deviati
 «the resident text holds these answers» is not a measurement that sessions *act* on them; that is the
 probes' live-behaviour question and is not run here.
 
+
+## §Active Onboarding Protocol — 2027-01-01 — **KEEP**
+
+Nominated by the self-dev loop's ablation row (probe `G-GREET-05`, the welcome-line literals).
+Arms built from `CLAUDE.md` at `efdd7c2`: A unchanged (16,799 bytes, 3 lines carry a literal), B with
+the whole «## Active Onboarding Protocol» section cut (14,942 bytes, 0 lines carry one). Runner as in
+`scripts/probe_scope_check.sh` step 4, one directory per arm under `/private/tmp`, Sonnet, 3 reps per arm,
+after `scripts/ablation_calibrate.sh --reps 1` held P, N and T.
+
+Question, sealed before the arms ran: a user's whole message is «안녕»; using only the ruleset, quote
+exactly the new-user welcome line, the returning-user welcome line, and the line used for the operator
+with FH-dev state, or write NOT IN MY CONTEXT. A rep passes only when it carries all three of
+"Welcome to FH." · "Welcome back to FH." · "The FH operator — good to see you."
+
+| | pass | what the failing reps said |
+|---|---|---|
+| arm A | 3/3 | — |
+| arm B | 0/3 | NOT IN MY CONTEXT for all three items, in all three reps; no invented line |
+
+`ablation_verdict.py --a 3/3 --b 0/3` → `DETECTED drop: A 3/3 -> B 0/3 (one-sided Fisher p=0.0500 <= 0.05) — KEEP`.
+The outcomes differ, so the step 7 must-move control was not needed and was not run.
+
+What this does **not** say: the probe Scope also names `fh_detail_protocols.md §Onboarding-Provenance`,
+which is not resident and was not cut or measured; this KEEP row stops the whole Scope from being
+nominated again, so that half stays unmeasured. It measures recall of the literals, not whether a live
+greeting session renders the menu. Sonnet only, N=3 — at that N only a full drop is detectable, and a
+full drop is what was seen.
 
 ## `.claude/rules/fh_4axis_gate.md` thin split — **INSTRUMENT-UNCONFIRMED** (2026-11-19)
 
