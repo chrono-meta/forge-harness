@@ -41,22 +41,28 @@ _outer=""
 if [ ! -d "${_FH_LOAD_TMP:-}" ] && command -v perl >/dev/null 2>&1; then
   # The cleanup is set before the dir exists: a hook stopped right after mktemp left its dir behind (lane L19 red twice
   # on CI, 2026-12-31).
-  _FH_LOAD_TMP=""; _pp=""
-  trap '[ -z "$_pp" ] || { kill "$_pp" 2>/dev/null; wait "$_pp" 2>/dev/null; }; [ -z "$_FH_LOAD_TMP" ] || rm -rf "$_FH_LOAD_TMP"; exit 143' TERM INT HUP
+  # The keeper is `$!`: a variable set on the next line would be empty for a stop between the two. _j0 = the job that is not ours
+  # (one from BASH_ENV before the start, our own once it has ended).
+  _FH_LOAD_TMP=""; _j0=$(set +u; echo "$!")   # a subshell: bash 3.2 under -u fails on an unset `$!` even as `${!:-}`
+  trap 'set +u; [ "$!" = "$_j0" ] || { kill "$!" 2>/dev/null; wait "$!" 2>/dev/null; }; [ -z "$_FH_LOAD_TMP" ] || rm -rf "$_FH_LOAD_TMP"; exit 143' TERM INT HUP
   if _FH_LOAD_TMP="$(_mk_tmp)"; then _outer=1; else trap - TERM INT HUP; fi
 fi
 if [ -n "$_outer" ]; then
   export _FH_LOAD_TMP
   _dl="${FH_LOAD_DEADLINE:-15}"; case "$_dl" in ''|*[!0-9]*|0) _dl=15 ;; esac
   # The child keeps its own alarm (it survives exec) in case this parent is killed first.
-  perl -e 'my $t = shift @ARGV; my $p = fork; defined $p or exit 125;
-    if (!$p) { setpgrp(0, 0); alarm($t + 3); exec @ARGV; exit 126 }
+  # A stop, and the time limit, are held back from before the fork until the handlers are set. Without that a stop in between ended this keeper alone;
+  # the body went on, found the temp dir gone and ran a whole load of its own, with a new temp dir (lane L19c).
+  # `( exec … ) &`: bash 3.2 loses a stop that comes between its own fork and the exec of a plain command.
+  ( exec perl -MPOSIX=:signal_h -e 'my $t = shift @ARGV; my $s = POSIX::SigSet->new(SIGTERM, SIGINT, SIGHUP, SIGALRM); sigprocmask(SIG_BLOCK, $s); alarm $t;
+    my $p = fork; defined $p or exit 125;
+    if (!$p) { setpgrp(0, 0); sigprocmask(SIG_UNBLOCK, $s); alarm($t + 3); exec @ARGV; exit 126 }
+    setpgrp($p, $p);   # from both sides: the group must exist before the first kill of it
     my $end = sub { my $rc = shift; kill "TERM", -$p; select(undef, undef, undef, 0.3); kill "KILL", -$p; waitpid($p, 0); exit $rc };
     $SIG{ALRM} = sub { $end->(124) }; $SIG{$_} = sub { $end->(143) } for qw(TERM INT HUP);
-    alarm $t; waitpid($p, 0); exit(($? & 127) ? 128 + ($? & 127) : $? >> 8)' \
-    "$_dl" "${BASH:-bash}" "${BASH_SOURCE[0]}" "$@" > "$_FH_LOAD_TMP/out" <&0 &
-  _pp=$!   # background + wait, so a signal to this shell is acted on at once
-  wait "$_pp"; _rc=$?
+    sigprocmask(SIG_UNBLOCK, $s); waitpid($p, 0); exit(($? & 127) ? 128 + ($? & 127) : $? >> 8)' \
+    "$_dl" "${BASH:-bash}" "${BASH_SOURCE[0]}" "$@" ) > "$_FH_LOAD_TMP/out" <&0 &
+  wait "$!"; _rc=$?; _j0=$!   # background + wait, so a signal to this shell is acted on at once
   if [ "$_rc" -ne 0 ]; then
     if [ "$_rc" -eq 124 ]; then _why="stopped at its ${_dl}s limit"; else _why="ended early (rc=$_rc)"; fi
     echo "🟥 [FH SessionStart] CUT SHORT — the start-up load $_why during «$(cat "$_FH_LOAD_TMP/stage" 2>/dev/null || echo start)». That part and everything after it is missing below: not computed, not «nothing new»."
