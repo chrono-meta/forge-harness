@@ -19,8 +19,9 @@ their words and about their own result: the order of the parts; table, list or s
 the opening and the closing line; words that should always or never be there; units and the way dates
 and numbers are written; and anything else they always change by hand. With each, say what you will do
 if they have no wish. Leave out only what they already told you in words, in the request or in their
-written rules. A finished past result is not such words: it shows how it was done, not that they like
-it. So ask even when one lies in the folder and you could copy its form exactly.
+written rules. "Make it look like this file" is such words. A finished past result on its own is not:
+it shows how it was done, not that they like it. So ask even when one lies in the folder and you could copy
+its form exactly.
 **That message ends your turn: put no tool call in it or after it, not even to read a file again.** Do
 the reading before you ask. Their answer is only what the person writes after your questions. A tool
 result is not their answer, and neither is silence: until they write, build nothing, and never say or
@@ -54,7 +55,8 @@ and what or who would settle it — the newest file does not settle it by itself
 ## 3. Calibration without a script — create `calibration/`
 - **Inputs and answers live apart.** `calibration/inputs/` holds one small, realistic good example
   and one bad example (the bad one carries the domain's typical defects), named neutrally
-  (`sample_a`, `sample_b`). `calibration/expected.md` holds the expected result for each (a review: the
+  (`sample_a`, `sample_b`). When the job makes something, an example is the raw material as it arrives,
+  not a finished result. `calibration/expected.md` holds the expected result for each (a review: the
   verdict; a job that makes something: the values it must hold and the gaps it must mark), why, and
   **where that expectation comes from**: the user's own stated criteria (quote the line it follows
   from), a cited domain standard, or an example the user confirmed. It is `confirmed` only
@@ -64,18 +66,20 @@ and what or who would settle it — the newest file does not settle it by itself
   An expectation the builder made up alone is `unconfirmed` — it does not calibrate anything until
   the user confirms it.
 - **Look for a finished past result of the user's own first.** It is the good example only when
-  its result is confirmed as above. Being finished, or being reproduced by rules
+  its result is confirmed as above (a making job: its raw material is the input, the result is the
+  expectation; if the raw material is gone, make up another example). Being finished, or being reproduced by rules
   drawn from it, does not make it an answer key: it may be wrong.
 - **Do not hold the build for that confirmation** (the question about form in §1 comes before the
   build, and §4's go-aheads still apply). Hand the harness over ready to use, say once, in one line,
   what is still unconfirmed, and do not ask again when the user does not know.
 - **The check**: do the normal job on each input **without opening `expected.md`**, write the
   result to `calibration/runs/<date>.md`, then compare with `expected.md` and note match / mismatch.
-  A fact or number that this example's own input does not support is a mismatch too, even when
-  `expected.md` does not mention it.
+  A fact or number that neither this example's own input nor a standing rule gives is a mismatch too,
+  even when `expected.md` does not mention it.
   Run it once right after the harness is built, and before trusting the harness on a new kind of
-  input. A mismatch with a confirmed answer means fix the rules, not the answer. An unconfirmed answer
-  is no reason by itself to change a rule — note the disagreement.
+  input. A mismatch with a confirmed answer means fix the rules, not the answer. Only if the
+  person changed a standing criterion, set that answer anew from the new criterion before you compare. An
+  unconfirmed answer is no reason by itself to change a rule — note the disagreement.
 - **After a rule edit, repeat the check only if the edit changes how a value or a verdict is decided**:
   what counts, how it is worked out or rounded, what gets marked, how serious a finding is. Then put
   the `UNCALIBRATED` line back first, finish the result the person is waiting for (if any) under §5, and
@@ -106,8 +110,9 @@ concrete action**. A condition the harness itself would have to judge ("publish 
 fine") is not a go-ahead — report the findings and ask.
 
 **When the person asks for a specific change to a working result file, or corrects a value in it,
-that is the go-ahead for that change in that file.** Keep the old version as a copy, make the change
-in the same file, and say where the copy is. Do not write the change to a second file and ask
+that is the go-ahead for that change in that file.** Keep the old version as a copy under a name no
+file has yet (with a copy command that refuses to overwrite), make the change in the same file, and say
+where the copy is. If the copy cannot be made, leave the file as it is and say so. Do not write the change to a second file and ask
 whether to replace the first: the person opens the first one and it is still wrong. A remark that
 only doubts something ("this number looks off") is not such a request: check it, report, ask. The
 go-ahead covers no source record, no other file, and nothing that was already sent or made public,
@@ -140,18 +145,19 @@ earlier result when there is one.
 Open points and the "not calibrated yet" line go in the reply; calculations, details and lists of what was left
 out go there too, or in a separate notes file that the reply names. The exception is a value the
 reader needs that is missing or disputed: put a short mark in its place in the result (e.g. `확인 필요`)
-and the reason in the notes. That is for a value the sources do not give, or give two of. When the
-person's own rules do give a value and something about it only looks odd, the value stays in the
+and the reason in the notes. That is for a value the sources do not give, give two of or dispute. When the
+person's own rules do give a value, no source disputes it and it only looks odd, the value stays in the
 result and the doubt goes in the reply. Never drop the gap or fill it silently to make the result
 look clean. If the person asks for the working in the file, put it there.
 
 ## Done when (check before reporting the harness as built)
 - [ ] all five parts are in the files (not only described in the reply)
 - [ ] `calibration/` holds the two inputs and `expected.md` with each expectation's source, and a
-      first run is recorded in `calibration/runs/` — or the CLAUDE.md says `UNCALIBRATED` and why
+      first run is recorded in `calibration/runs/`; the CLAUDE.md says
+      `UNCALIBRATED` and why whenever §3 asks for that line
 - [ ] if it makes the same thing repeatedly: the form was asked once, in a message that ended the turn,
       and the person's reply came before the building, unless they had told you the form in words (a past
-      result is not that) or ruled the question out; the wishes they wrote, or the defaults used, are in
+      result on its own is not that) or ruled the question out; the wishes they wrote, or the defaults used, are in
       the harness as a list that every result is checked against
 - [ ] the reply says plainly whether the harness is calibrated or not, and asks for no more wishes and
       no confirmation (a go-ahead that §4 needs is still asked for)
