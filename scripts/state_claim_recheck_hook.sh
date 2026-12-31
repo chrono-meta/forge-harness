@@ -54,7 +54,7 @@ export FH_SC_ARCHIVE="${FH_LEASE_ARCHIVE:-$HUB/tracks/_meta/claude_local_lease_a
 export FH_SC_DIR="${FH_STATE_CLAIM_DIR:-${TMPDIR:-/tmp}/fh_state_claim}"
 
 # The hook payload arrives on stdin; the program goes in by -c so the two never compete for stdin.
-python3 -c '
+python3 -I -X utf8 -c '
 import hashlib, json, os, re, sys
 
 def main():

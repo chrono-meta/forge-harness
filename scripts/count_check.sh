@@ -102,7 +102,7 @@ count_check "marketplace.json fh-meta" .claude-plugin/marketplace.json          
 #    `"${com_ag} agent"`(=7) 가 같은 파일 안 fh-meta 의 "35 skills + 7 agents" 에 걸려 **PASS**
 #    했다 — 대상 항목은 "1 agent" 인 채로. 장식 앵커였다. 그래서 그 항목만 «잘라내서» 본다.
 mp_desc() { # mp_desc <plugin-name-substring> → 그 항목의 description 만
-  read_tree .claude-plugin/marketplace.json | python3 -c "
+  read_tree .claude-plugin/marketplace.json | python3 -I -X utf8 -c "
 import json,sys
 try: d=json.load(sys.stdin)
 except Exception: sys.exit(3)
@@ -170,7 +170,7 @@ sweep_plugin() { # sweep_plugin <dir-name>
   local pn="$1" pj="plugins/$1/.claude-plugin/plugin.json" d_sk d_ag dec
   d_sk=$(count_active "$pn"); d_ag=$(count_agents "$pn")
   # 존재 확인도 «검사하는 그 나무» 에서 — 디스크 -f 로 보면 인덱스에만 있는 매니페스트가 READ-ERROR 가 된다(codex R2 A).
-  has_manifest "$pn" && dec=$(read_tree "$pj" | python3 -c "$_DECL_PY" json) || dec="READ-ERROR"
+  has_manifest "$pn" && dec=$(read_tree "$pj" | python3 -I -X utf8 -c "$_DECL_PY" json) || dec="READ-ERROR"
   case "$dec" in
     PARSE-ERROR|READ-ERROR|"")
       echo "FAIL  sweep: $pn — plugin.json 을 못 읽었다 ($dec) — 계기 오류지 통과가 아니다"; fail=1; return;;
@@ -203,7 +203,7 @@ sweep_plugin() { # sweep_plugin <dir-name>
     echo "FAIL  sweep: $pn marketplace — 항목이 없다 (부재≠통과)"; fail=1; return
   fi
   # 🟥 marketplace 도 같은 파서를 쓴다 — 한쪽만 고치면 이 절이 고치려는 반쪽-픽스 그대로다.
-  local mout; mout=$(printf '%s' "$mb" | python3 -c "$_DECL_PY" text); msk=${mout%% *}
+  local mout; mout=$(printf '%s' "$mb" | python3 -I -X utf8 -c "$_DECL_PY" text); msk=${mout%% *}
   if [ "$msk" = "NONE" ]; then
     echo "FAIL  sweep: $pn marketplace skills — 개수 선언이 없다 (디스크 ${d_sk}). 부재≠통과"; fail=1
   elif [ "${msk#AMBIG:}" != "$msk" ]; then

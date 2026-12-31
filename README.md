@@ -37,7 +37,7 @@ themselves or of finding out too late that a change was wrong. You get three thi
 |---|---|---|
 | **A gate before merge** | A diff is judged *before* it lands, and the verdict names what the change lost. The verdict is a typed value (`PASS · PENDING · BLOCKED · ESCALATE`), not text you grep. It works on your own code, not only an agent's. | Demo GIF below · a run on code someone else wrote and a planted-hole test, with sample sizes: [Evidence](#evidence) · method and controlled ablation: [arXiv:2609.04218](https://arxiv.org/abs/2609.04218) |
 | **Memory that carries over** | `tracks/` keeps what each session learned, so session 2 starts where session 1 stopped. | At session end the card in `tracks/_meta/` is updated, and the next session starts from it ([`CLAUDE.md`](CLAUDE.md) §Session Wrap-up). |
-| **Someone who picks the check for you** | Say "diagnose this project" or "accelerate this project" and you get a ranked list of what to fix or install. Nothing is changed until you approve each item. | The procedure is in [`CLAUDE.md`](CLAUDE.md) §Field-Harness Diagnostic. Each item lands only after you approve it |
+| **Someone who picks the check for you** | Say "diagnose this project" or "accelerate this project" and you get a ranked list of what to fix or install. Nothing is changed until you approve each item. | The procedure is in [field_harness_diagnostic.md](knowledge/shared/harness-core/field_harness_diagnostic.md). Each item lands only after you approve it |
 
 The gates catch you, not only your agent: on 2026-08-22 they blocked the author of FH seven times, and the author caught none of those first ([one day of gate blocks](docs/GATE_DAY.md)).
 
@@ -60,7 +60,7 @@ Door ① — just the gate. No clone, no plugin, no Claude Code session.
 cd your-repo && npx --package @chrono-meta/fh-gate fh-gate     # reviews the git diff of the current repo
 ```
 
-It finds your changed files from `git diff`, sends them to a review backend, and prints a verdict
+It finds your changed files from git (commits ahead of `main` and staged files; with no commits ahead, unstaged and new files too), sends them to a review backend, and prints a verdict
 (`FH_GATE_VERDICT: PASS | PENDING | BLOCKED | ESCALATE`) plus an exit code. A PASS counts only if the review actually ran: a backend that never answered, a dry run, or an unknown exit code is not a PASS, and the GitHub Actions step fails on it by default. Needs Node ≥ 16 and one backend
 CLI installed and logged in: `claude` (default) or `codex` (`FH_BACKEND=codex`). Use it in CI, a pre-commit
 hook, or beside another agent. A GitHub Actions step exists too — see [Run the gate](docs/REFERENCE.md#run-it-outside-claude-code--the-fh-gate-cli).
@@ -107,8 +107,8 @@ cd ~/projects/forge-harness && claude          # then type: hi   (or 안녕 · �
 
 3. Take one win in the same session. Say «Connect a project» (FH scans `../` for git repos and
    creates `tracks/{project}/`), then «accelerate this project» (ranked, approval-gated plan) or
-   «run /context-doctor» (token-waste scan). For full setup, run `/install-wizard`: every item is
-   approved one by one and a decline is recorded.
+   «run /context-doctor» (token-waste scan). For full setup, run `/install-wizard`: items are
+   approved one by one (the hooks are one yes/no for the whole list) and a decline is recorded.
 
 **Taking it off again.** From the FH clone, `python3 scripts/fh_detach.py --project <the project you ran the
 wizard in>` prints what the wizard wrote for that project; add `--apply` to undo it. Other projects keep FH. Add
@@ -119,8 +119,8 @@ is the FH clone itself, its own hooks count as that project's and go without `--
 `claude plugin uninstall fh-meta@forge-harness` and removes the `forge-harness` marketplace entry. A hook counts
 as FH's only when every field equals a shipped snippet entry (or the wizard's companion-store hook form) — so one you wrote yourself survives unless it is
 identical to FH's — and anything FH-like that does not match is listed for you to look at (exit 1). Installed
-the plugin only, with no clone? Run `claude plugin uninstall fh-meta@forge-harness`. Door ① leaves only its verdict records
-in `~/.fh/logs/` (delete the folder when you no longer want them) and npm's own `npx` cache.
+the plugin only, with no clone? Run `claude plugin uninstall fh-meta@forge-harness`. Door ① leaves only its verdict records,
+files named `governance_log_<date>.yaml`, in `~/.fh/logs/`, or in your repo's `tracks/_meta/` if it has one (delete those files when you no longer want them) and npm's own `npx` cache.
 
 Requirements. Door ② needs the Claude Code CLI (`claude --version`). Door ① needs Node and a `claude` or
 `codex` CLI, not a Claude Code session. One of FH's own gates (the test suite in a clone) additionally

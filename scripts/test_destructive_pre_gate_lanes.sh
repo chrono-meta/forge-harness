@@ -517,6 +517,38 @@ expect "E-cx5 switch -cfeature is CLEAN"           CLEAN 'git switch -cfeature'
 expect "E-cx6 checkout -qf old (cluster)"          HIT   'git checkout -qf old'
 expect "E-sep reflog dry-run then real delete"    HIT   'git reflog delete -n HEAD@{1}; git reflog delete HEAD@{1}'
 
+echo "-- PI: a module file in the working folder must not reach the hook's python (2026-12-31) --"
+# `python3 -c` and `python3 -` put the working folder first on the import path. A json.py there was executed on every
+# Bash call, and one that raised emptied the command, so block mode let a force push through (measured: rc 2 → rc 0).
+PI=$(mktemp -d); mkdir "$PI/plain" "$PI/raises" "$PI/exits"
+echo 'raise ImportError("broken helper")' > "$PI/raises/json.py"
+printf 'open("ran.txt", "a").write("x")\nraise SystemExit(0)\n' > "$PI/exits/json.py"
+PI_IN='{"tool_name":"Bash","permission_mode":"bypassPermissions","tool_input":{"command":"git push --force origin main"}}'
+for d in plain raises exits; do
+  printf '%s' "$PI_IN" | (cd "$PI/$d" && env -u FH_DESTRUCTIVE_BLOCK bash "$G") >/dev/null 2>&1; rc=$?
+  if [ "$rc" = 2 ]; then printf '  ✅ %-52s rc=2\n' "PI-1 blocks in a folder: $d json.py"; pass=$((pass+1))
+  else printf '  ❌ %-52s rc=%s (expected 2)\n' "PI-1 blocks in a folder: $d json.py" "$rc"; fail=$((fail+1)); fi
+done
+if [ ! -e "$PI/exits/ran.txt" ]; then echo "  ✅ PI-2 the folder's json.py was not executed"; pass=$((pass+1))
+else echo "  ❌ PI-2 the folder's json.py was executed by the hook"; fail=$((fail+1)); fi
+# PI-3: every script a shipped settings snippet or plugin registers as a hook. The list is read from those files.
+PI_ROOT=$(cd "$(dirname "$G")/.." && pwd)
+pi_bare() { LC_ALL=C grep -nE '(python3|"\$PY"|:-python3\}") +(-[A-Za-z]+ +(utf8 +)?)*(-c|-)( |$)' "$1" | grep -vE '^[0-9]+: *#|(python3|"\$PY"|:-python3\}") -I ' || true; }
+printf 'x=$(python3 -c "import json")\n' > "$PI/bad.sh"; printf 'x=$("${P:-python3}" -c "import json")\n' > "$PI/bad2.sh"; printf 'x=$("${P:-python3}" -X utf8 -c "import json")\n' > "$PI/bad3.sh"; printf 'x=$(python3 -I -X utf8 -c "import json")\n' > "$PI/good.sh"
+if [ -n "$(pi_bare "$PI/bad.sh")" ] && [ -n "$(pi_bare "$PI/bad2.sh")" ] && [ -n "$(pi_bare "$PI/bad3.sh")" ] && [ -z "$(pi_bare "$PI/good.sh")" ]; then echo "  ✅ PI-3 control: the scan tells the two forms apart"; pass=$((pass+1))
+else echo "  ❌ PI-3 control: the scan cannot tell the two forms apart"; fail=$((fail+1)); fi
+PI_N=0; PI_BAD=""
+for s in $(cat "$PI_ROOT"/templates/settings.*.snippet.json "$PI_ROOT"/templates/*hook*.json "$PI_ROOT"/plugins/fh-guard/hooks/hooks.json 2>/dev/null \
+           | LC_ALL=C grep -oE 'scripts/[A-Za-z0-9_]+\.sh' | grep -v '^scripts/test_' | sort -u); do
+  for f in "$PI_ROOT/$s" "$PI_ROOT/plugins/fh-guard/$s"; do
+    [ -f "$f" ] || continue
+    PI_N=$((PI_N+1)); hit=$(pi_bare "$f"); [ -n "$hit" ] && PI_BAD="$PI_BAD${f#"$PI_ROOT"/}: $hit"$'\n'
+  done
+done
+if [ "$PI_N" -ge 10 ] && [ -z "$PI_BAD" ]; then echo "  ✅ PI-3 no registered hook starts python with the working folder on its path ($PI_N scripts)"; pass=$((pass+1))
+else echo "  ❌ PI-3 ($PI_N scripts read, 10 or more expected):"; printf '%s' "$PI_BAD" | sed 's/^/     /'; fail=$((fail+1)); fi
+rm -rf "$PI"
+
 echo
 if [ "$fail" -eq 0 ]; then
   echo "[destructive-pre-gate] ✅ all $pass known pairs hold"; exit 0

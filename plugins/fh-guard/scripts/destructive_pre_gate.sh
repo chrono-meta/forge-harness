@@ -125,7 +125,7 @@ if [ "${1:-}" = "--stdin-raw" ]; then
   CMD=$(cat)
 else
   RAW=$(cat)
-  CMD=$(printf '%s' "$RAW" | python3 -c '
+  CMD=$(printf '%s' "$RAW" | python3 -I -X utf8 -c '
 import json,sys
 try: d = json.load(sys.stdin)
 except Exception: sys.exit(0)
@@ -133,7 +133,7 @@ if d.get("tool_name") != "Bash": sys.exit(0)
 sys.stdout.buffer.write((d.get("tool_input", {}).get("command", "") or "").encode("utf-8"))
 ' 2>/dev/null) || CMD=""
   # permission_mode rides on every hook payload. Read separately so a missing field changes nothing.
-  PERM_MODE=$(printf '%s' "$RAW" | python3 -c '
+  PERM_MODE=$(printf '%s' "$RAW" | python3 -I -X utf8 -c '
 import json,sys
 try: d = json.load(sys.stdin)
 except Exception: sys.exit(0)
@@ -351,7 +351,7 @@ SEGS
   # substitution the key sits in (an odd count of backticks before it). Reads keep their exemption.
   # Runs only when that shape is present; if python fails there, it counts as a write.
   if [ -z "$HP_WRITE" ] && printf '%s' "$FLAT" | LC_ALL=C grep -qE "${HP} +[(\`]"; then
-    hp_tail=$(printf '%s' "$FLAT" | python3 -c '
+    hp_tail=$(printf '%s' "$FLAT" | python3 -I -X utf8 -c '
 import re, sys
 f = sys.stdin.read()
 read_rx = re.compile(r"(--get(-all|-regexp|-urlmatch)?|--list| -l| get| list)( |$)")
@@ -407,7 +407,7 @@ hits="${hits}      Advisory timing: this context reaches the model on the NEXT t
 # text carries non-ASCII (⚠️) and an inherited ascii codec was measured to kill the emission
 # (pipe_verdict_guard lane C4). python3 owns escaping; on failure degrade to stderr (delivery
 # lost, call undisturbed).
-if json_out=$(printf '%s' "$hits" | PYTHONIOENCODING=utf-8 python3 -c '
+if json_out=$(printf '%s' "$hits" | PYTHONIOENCODING=utf-8 python3 -I -X utf8 -c '
 import json, sys
 h = sys.stdin.read()
 print(json.dumps({

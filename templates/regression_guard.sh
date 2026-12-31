@@ -372,7 +372,7 @@ for f in $CHANGED; do
   # the lone exception is phantom-quench/SKILL_detail.md. Gating that convention would M-TIER a
   # working file for a contract it does not owe, so it stays an observation.
   if echo "$f" | grep -qE "(^|/)SKILL\.md$"; then
-    fm_check=$(read_after "$f" | python3 -c "
+    fm_check=$(read_after "$f" | python3 -I -X utf8 -c "
 import sys
 c = sys.stdin.read()
 if not c.startswith('---'):
@@ -627,8 +627,8 @@ for t in tokenize.generate_tokens(lambda: next(it, "")):
     if r>len(out) or out[r-1][c:c+len(t.string)]!=t.string: sys.exit(3)
     out[r-1]=out[r-1][:c]+out[r-1][c+len(t.string):]
 sys.stdout.write("".join(out))'
-      if _f4b=$(printf '%s\n' "$before_content" | python3 -c "$_f4_strip" 2>/dev/null) \
-         && _f4a=$(printf '%s\n' "$after_content" | python3 -c "$_f4_strip" 2>/dev/null); then
+      if _f4b=$(printf '%s\n' "$before_content" | python3 -I -X utf8 -c "$_f4_strip" 2>/dev/null) \
+         && _f4a=$(printf '%s\n' "$after_content" | python3 -I -X utf8 -c "$_f4_strip" 2>/dev/null); then
         f4_before=$_f4b; f4_after=$_f4a
       else
         verbose "F4: python tokenizer unavailable or failed on $f — counting comments too (stricter)"

@@ -120,7 +120,7 @@ RECDIR="${FH_OUTBOUND_RECDIR:-$FH/tracks/_meta}"
 # dead python3 cannot silently unblock this surface — it makes us read nothing and exit 0, which
 # is the one documented fail-open and is identical to the hook not being wired at all.
 RAW=$(cat)
-PARSED=$(printf '%s' "$RAW" | python3 -c '
+PARSED=$(printf '%s' "$RAW" | python3 -I -X utf8 -c '
 import json,sys
 try: d=json.load(sys.stdin)
 except Exception: sys.exit(0)
@@ -270,7 +270,7 @@ if [ "$VERDICT" = "UNDETERMINED" ]; then
       Advisory only (denying here would block every bare \`gh pr create\`), and it reaches you on
       the NEXT turn — the PR may already be open. If the base repo is NOT ours, the record is owed:
 ${REASONS}      Re-run with -R <owner>/<repo> to get a decided verdict instead of this one."
-  if json=$(printf '%s' "$BODY" | PYTHONIOENCODING=utf-8 python3 -c '
+  if json=$(printf '%s' "$BODY" | PYTHONIOENCODING=utf-8 python3 -I -X utf8 -c '
 import json,sys
 h=sys.stdin.read()
 print(json.dumps({"systemMessage":h,"hookSpecificOutput":{"hookEventName":"PreToolUse","additionalContext":h}}))

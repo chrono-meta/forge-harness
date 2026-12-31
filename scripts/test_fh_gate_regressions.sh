@@ -157,6 +157,64 @@ check "Korean untracked file (ls-files path): resolved (dry-run 12)" 12 \
   env -C "$NA" FH_DRY_RUN=1 FH_BASE_BRANCH=main bash "$ABS_GATE"
 
 echo
+echo "── staged files are part of the change (2026-12-31: a staged-only change exited 11; beside commits it was left out unsaid) ──"
+SG="$TMPROOT/staged"; mkdir -p "$SG"
+_sg() { git -C "$SG" -c user.name=lane -c user.email=lane@example.invalid -c commit.gpgsign=false "$@"; }
+_sg init -q -b main; echo seed > "$SG/README"; _sg add README; _sg commit -qm seed
+sg_lists() {  # <file> — the prompt the dry run printed names it
+  if grep -qF "$1" "$TMPROOT/out"; then printf 'PASS  %-58s\n' "  the prompt names $1"; pass=$((pass + 1))
+  else printf 'FAIL  %-58s\n' "  the prompt does not name $1"; fail=$((fail + 1)); fi
+}
+check "clean tree: nothing to review (11)" 11 env -C "$SG" FH_DRY_RUN=1 FH_BASE_BRANCH=main bash "$ABS_GATE"
+echo body > "$SG/staged_new.md"; _sg add staged_new.md
+check "staged new file on the base branch: reviewed" 12 env -C "$SG" FH_DRY_RUN=1 FH_BASE_BRANCH=main bash "$ABS_GATE"
+sg_lists staged_new.md
+_sg switch -q -c work; _sg commit -qm one; echo edit > "$SG/staged_edit.md"; _sg add staged_edit.md; echo loose > "$SG/loose.md"
+check "a commit plus a staged file: reviewed" 12 env -C "$SG" FH_DRY_RUN=1 FH_BASE_BRANCH=main bash "$ABS_GATE"
+sg_lists staged_edit.md; sg_lists staged_new.md
+if grep -qF loose.md "$TMPROOT/out"; then printf 'FAIL  %-58s\n' "  loose.md is in the prompt"; fail=$((fail + 1))
+else printf 'PASS  %-58s\n' "  the prompt leaves out loose.md"; pass=$((pass + 1)); fi
+if grep -q "not in the list of files to review" "$TMPROOT/err"; then
+  printf 'PASS  %-58s\n' "a file left out of the review is said"; pass=$((pass + 1))
+else
+  printf 'FAIL  %-58s\n' "a file left out of the review is said"; fail=$((fail + 1))
+fi
+echo STAGEDMARK >> "$SG/staged_edit.md"; _sg add staged_edit.md; echo DISKMARK > "$SG/staged_edit.md"
+check "staged, then edited again: reviewed" 12 env -C "$SG" FH_DRY_RUN=1 FH_BASE_BRANCH=main bash "$ABS_GATE"
+sg_lists STAGEDMARK; sg_lists DISKMARK
+# a file taken out of git but still on disk: named as removed, its text never sent
+RM="$TMPROOT/removed"; mkdir -p "$RM"
+_rm() { git -C "$RM" -c user.name=lane -c user.email=lane@example.invalid -c commit.gpgsign=false "$@"; }
+_rm init -q -b main; echo ONDISKMARK > "$RM/local.conf"; echo k > "$RM/keep.md"; _rm add local.conf keep.md; _rm commit -qm seed
+_rm rm -q --cached local.conf; echo local.conf > "$RM/.gitignore"; _rm add .gitignore
+for _w in staged committed; do
+  [ "$_w" = committed ] && { _rm switch -q -c work; _rm commit -qm drop; }
+  check "removed from git ($_w), still on disk: reviewed" 12 env -C "$RM" FH_DRY_RUN=1 FH_BASE_BRANCH=main bash "$ABS_GATE"
+  sg_lists "REMOVED by this change, content not read: local.conf"
+  if grep -q ONDISKMARK "$TMPROOT/out"; then printf 'FAIL  %-58s\n' "  its text reached the prompt"; fail=$((fail + 1))
+  else printf 'PASS  %-58s\n' "  its text is not in the prompt"; pass=$((pass + 1)); fi
+done
+# an empty commit is still a commit ahead: an untracked file is not swept in
+_rm switch -q main; _rm restore --staged local.conf .gitignore 2>/dev/null; _rm switch -q -c empty; _rm commit -q --allow-empty -m empty; echo d > "$RM/draft.md"
+check "an empty commit ahead, one untracked file: nothing (11)" 11 env -C "$RM" FH_DRY_RUN=1 FH_BASE_BRANCH=main bash "$ABS_GATE"
+# a clone with no local base branch: the commits ahead of origin/main are the change, not only what is dirty
+git clone -q -b work "$SG" "$TMPROOT/nomain" 2>/dev/null; echo dirty >> "$TMPROOT/nomain/README"
+check "no local main, only origin/main: reviewed" 12 env -C "$TMPROOT/nomain" FH_DRY_RUN=1 FH_BASE_BRANCH=main bash "$ABS_GATE"
+sg_lists staged_new.md
+# a branch that is only behind: the base branch's own changes are not this change
+_sg switch -q main; _sg branch -q behind; echo up > "$SG/upstream_only.md"; _sg add upstream_only.md staged_edit.md; _sg commit -qm up
+_sg switch -q behind; echo mine > "$SG/mine.md"
+check "a branch only behind main: reviewed" 12 env -C "$SG" FH_DRY_RUN=1 FH_BASE_BRANCH=main bash "$ABS_GATE"
+sg_lists mine.md
+if grep -qF upstream_only.md "$TMPROOT/out"; then printf 'FAIL  %-58s\n' "  the base branch's own file is in the prompt"; fail=$((fail + 1))
+else printf 'PASS  %-58s\n' "  the base branch's own file is left out"; pass=$((pass + 1)); fi
+# a tracked file replaced by a folder of that name: the old name is removed, although cfg/default is tracked
+_sg switch -q work; _sg add -A; _sg commit -qm wip; echo c > "$SG/cfg"; _sg add cfg; _sg commit -qm cfg; _sg branch -qf main work
+_sg rm -q cfg; mkdir "$SG/cfg"; echo d > "$SG/cfg/default"; _sg add cfg/default
+check "a file replaced by a folder of the same name: reviewed" 12 env -C "$SG" FH_DRY_RUN=1 FH_BASE_BRANCH=main bash "$ABS_GATE"
+sg_lists "REMOVED by this change, content not read: cfg"; sg_lists "cfg/default"
+
+echo
 echo "── names git quotes even with core.quotePath=false: quote, backslash, tab (AQ-20261119-8) ──"
 # The plain listing still wraps these in quotes with C escapes («"a\"b.md"»), so the gate could not open them and
 # warned «review is partial». The listings are now read NUL-delimited (-z), where git prints every name raw.

@@ -427,7 +427,7 @@ out=$(fr f19d 'findings: 3x
 
 # F14 — 마지막 커밋 날짜를 못 읽으면(빈 값) 경고로 접지 않고 판정 불가(rc 2 → 스크립트 rc 10). 날짜만 실패하게 만드는 길이
 #   스크립트 실행엔 없어서(앞 단계가 같은 ref 를 이미 읽었다) 파서를 스크립트에서 그대로 떼어 직접 부른다(codex R1).
-awk '/^FOUT=\$\(python3 - /{f=1;next} /^FPY$/{f=0} f' scripts/remote_marker_gate.sh > "$TMPD/findings_parser.py"
+awk '/^FOUT=\$\(python3 (-I -X utf8 )?- /{f=1;next} /^FPY$/{f=0} f' scripts/remote_marker_gate.sh > "$TMPD/findings_parser.py"
 printf 'codex R1 5 findings, all fixed.\n' > "$TMPD/rec_prose.txt"
 if /usr/bin/grep -q 'block_from, last_date, rec' "$TMPD/findings_parser.py"; then
   python3 "$TMPD/findings_parser.py" 2000-01-01 "" "$TMPD/rec_prose.txt" >/dev/null 2>&1; r14=$?

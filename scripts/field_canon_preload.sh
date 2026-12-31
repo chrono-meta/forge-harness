@@ -66,7 +66,7 @@ PROJ_ROOT="${FIELD_CANON_PROJECT_ROOT:-${HOME:-}/projects}"
 # ⚠️ 아래 python 은 **큰따옴표 문자열**이다 — 주석에 백틱을 넣으면 bash 명령치환이 터진다
 #    (이 파일에서 실제로 터뜨렸다. 설명은 여기 bash 주석에 둔다).
 RAW=$(cat 2>/dev/null || true)
-FIELDS=$(printf '%s' "$RAW" | python3 -c "
+FIELDS=$(printf '%s' "$RAW" | python3 -I -X utf8 -c "
 import json,sys
 try:
     d = json.load(sys.stdin)

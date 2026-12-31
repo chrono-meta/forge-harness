@@ -44,7 +44,7 @@
 set -uo pipefail
 RAW=$(cat 2>/dev/null || true)
 # file_path 와 session_id 를 한 번에 뽑는다(파이프 두 번 안 탄다).
-PARSED=$(printf '%s' "$RAW" | python3 -c '
+PARSED=$(printf '%s' "$RAW" | python3 -I -X utf8 -c '
 import json,sys
 try: d=json.load(sys.stdin)
 except Exception: sys.exit(0)
@@ -204,7 +204,7 @@ MSG="🔎 새 메커니즘을 쓰려는 참이다 ($(basename "$FILE")). 짓기 
 안 밟은 칸이 있으면 한 줄로 물어라: «이 문제 이름이 X 같은데 확인해볼까?»
 판정이 아니라 제안이다. 이미 밟았으면 진행해라 — 단, 진행할 때 **내부 능력을 덜 쓰지 마라.**"
 
-if json_out=$(printf '%s' "$MSG" | PYTHONIOENCODING=utf-8 python3 -c '
+if json_out=$(printf '%s' "$MSG" | PYTHONIOENCODING=utf-8 python3 -I -X utf8 -c '
 import json,sys
 h=sys.stdin.read()
 print(json.dumps({"hookSpecificOutput":{"hookEventName":"PreToolUse","additionalContext":h}}))

@@ -50,7 +50,7 @@ fi
 _tmp=$(mktemp "${TMPDIR:-/tmp}/retro_age.XXXXXX") || { echo "ⓘ [retro] 임시 파일을 못 만들었다 — 회고 나이 UNMEASURED"; exit 0; }
 # stdout and stderr go to separate files: a Python warning on stderr must not become part of the
 # answer (measured: a DeprecationWarning broke the --status parse in all four S lanes).
-python3 - "$META" "${NOW:-}" "$STATUS" > "$_tmp" 2> "$_tmp.err" <<'PY'
+python3 -I -X utf8 - "$META" "${NOW:-}" "$STATUS" > "$_tmp" 2> "$_tmp.err" <<'PY'
 
 import sys, os, re, glob, time, calendar, datetime
 meta, now, status = sys.argv[1], sys.argv[2], sys.argv[3] == '1'

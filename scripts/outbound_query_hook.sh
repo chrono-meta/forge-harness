@@ -180,7 +180,7 @@ _log() {   # $1=verdict $2=layer
 # PSA_LIB_FILE in outbound_query_guard.sh — a branch no lane can reach is decorative.
 _emit() {  # $1=deny|advisory $2=message
   local _j
-  _j="$("${OQH_PY:-python3}" -c "$(_py_json)" "$1" "$2" 2>/dev/null)" || _j=""
+  _j="$("${OQH_PY:-python3}" -I -X utf8 -c "$(_py_json)" "$1" "$2" 2>/dev/null)" || _j=""
   if [ -n "$_j" ]; then printf '%s\n' "$_j"; return 0; fi
   if [ "$1" = deny ]; then
     printf '%s\n' "$2" >&2
@@ -217,7 +217,7 @@ _deny_unmeasured() {  # $1 = what is incomplete (no token values, ever)
 # python3 absent / crashed / payload unparseable → empty → silent exit 0. That is the ONE named
 # fail-open in this script (see DEGRADE CONTRACT above): a dead interpreter is our defect, not the
 # session's, and taking web access away on it would train the hook off.
-_META="$(python3 -c "$(_py_extract)" 2>/dev/null)"
+_META="$(python3 -I -X utf8 -c "$(_py_extract)" 2>/dev/null)"
 [ -n "$_META" ] || exit 0
 # 🟥 Do NOT use `IFS=$'\t' read` here: TAB is an IFS whitespace character, so consecutive
 #    separators MERGE and an empty field SHIFTS every later field left — a session with no

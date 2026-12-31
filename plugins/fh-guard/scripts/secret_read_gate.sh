@@ -33,7 +33,7 @@
 here=$(dirname "$0")
 payload=$(cat)
 
-if command -v python3 >/dev/null 2>&1 && python3 -c 'import json' >/dev/null 2>&1; then
+if command -v python3 >/dev/null 2>&1 && python3 -I -X utf8 -c 'import json' >/dev/null 2>&1; then
   printf '%s' "$payload" | python3 "$here/secret_read_gate.py"
   exit $?
 fi

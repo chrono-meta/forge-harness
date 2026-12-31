@@ -46,7 +46,7 @@ else
     case "$_v" in ''|*[!0-9]*) _v=x ;; *) [ "${#_v}" -le 5 ] && [ "$((10#$_v))" -ge 1 ] && [ "$((10#$_v))" -le 86400 ] || _v=x ;; esac
     [ "$_v" = x ] && { echo "HARNESS-ERROR: CODEX-REFUSED — ${_lim%%=*}='${_lim#*=}' is not a whole number of seconds from 1 to 86400; codex was not started." >&2; exit 3; }
   done
-  python3 -c '
+  python3 -I -X utf8 -c '
 import os, select, sys, time
 idle, total = int(sys.argv[1], 10), int(sys.argv[2], 10); out = sys.stdout.buffer
 end = time.monotonic() + total
@@ -68,7 +68,7 @@ except OSError: sys.exit(5)
     *) echo "HARNESS-ERROR: CODEX-REFUSED — codex_launch_guard could not read the prompt from stdin; codex was not started." >&2; exit 3 ;;
   esac
 fi
-_verdict="$(FH_GUARD_PROMPT="$_tmp" FH_GUARD_ROOTS_FILE="$_rootsfile" python3 - "${@:2}" <<'PY'
+_verdict="$(FH_GUARD_PROMPT="$_tmp" FH_GUARD_ROOTS_FILE="$_rootsfile" python3 -I -X utf8 - "${@:2}" <<'PY'
 import os, re, sys
 def roots():
     env = os.environ.get("FH_COMPANY_ROOTS")

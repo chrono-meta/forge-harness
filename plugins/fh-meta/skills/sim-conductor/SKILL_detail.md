@@ -222,7 +222,7 @@ Structural methods to reduce self-reference risk in Area B:
 1. **Adversarial attacks at publication**: Area B before a minor/major release or a public announcement (event-bound since 2026-10-19 — no monthly cadence; the executor-applied 7-day check in SKILL.md is the minimum interval) + `challenger` attack in the same run. Route challenger → defense results directly into SKILL.md via steel-quench handoff after Area B ends.
 2. **Direct external user validation**: Non-owner attempts install + invocation → collect reactions. (cascade β validated: first autonomous external run confirmed.)
 3. **steel-quench integration**: After Area B ends, hand off challenger findings to `/steel-quench` for deeper adversarial review + SKILL.md inscription.
-4. **Dual validation principle**: Internal validation (Area B) alone is insufficient — minimized only when combined with external install reaction collection or cross-model validation. **For risk≥medium targets this is no longer advisory: it is the hard Cross-Model Coverage Gate** (SKILL.md Step 0.6) — at least one persona from outside the orchestrator's session context (external CLI → cross-session Claude → else `cross_model_coverage: NONE` withdraws auto-commit). Promoted from advisory to gate by the judge-robustness swarm (2026-06-13): a homogeneous same-session panel shares blind spots, so its clean verdict cannot self-certify.
+4. **Dual validation principle**: Internal validation (Area B) alone is insufficient — minimized only when combined with external install reaction collection or cross-model validation. **For risk≥medium targets this is no longer advisory: it is the hard Cross-Model Coverage Gate** (SKILL.md Step 0.6) — at least one persona from outside the orchestrator's session context (external CLI → cross-session Claude → else `cross_model_coverage: NONE` is said in the commit question). Promoted from advisory to gate by the judge-robustness swarm (2026-06-13): a homogeneous same-session panel shares blind spots, so its clean verdict cannot self-certify.
 
 **Dispatch template for Area B parallel**:
 ```
@@ -248,7 +248,7 @@ Provide only that file to consumer agent (no context). Ask:
 4. Parts that are unclear or lack context
 
 **Verdict**: Top priority matches + context reconstructable → F / Context reconstructed but gaps → P / Wrong top priority or key item missing → B.
-B/P items: fix directly in session card + commit.
+B/P items: fix in the session card, then ask before committing (SKILL.md Step 4).
 
 ### D-skill — Skill Trigger Utterance Consumer Simulation
 
@@ -286,7 +286,7 @@ Findings format: `[item · confusion cause · improvement direction]`
 
 ### E-3 — Pattern Structuring (direct execution)
 
-Integrate E-1/E-2 → group false positives by root cause → assign pattern name → pinpoint fix location → M/S/R classification → fix target code/prompt → commit.
+Integrate E-1/E-2 → group false positives by root cause → assign pattern name → pinpoint fix location → M/S/R classification → fix target code/prompt → ask before committing (SKILL.md Step 4).
 
 ---
 
@@ -310,7 +310,7 @@ artifact_type: [type] · audience: [internal|external|mixed] · risk_level: [low
 
 ## Coverage map (Step 1.5 — every profile standpoint marked covered/ZERO)
 [verbatim zero-coverage map; ⚠️ on each ZERO]
-cross_model_coverage: [external | cross-session | NONE]   # NONE on risk≥medium → auto-commit withdrawn (Step 4)
+cross_model_coverage: [external | cross-session | NONE]   # NONE on risk≥medium → said in the commit question (Step 4)
 
 ## M-tier ([N] items)
 | # | Issue | Location | Prescription |
@@ -354,12 +354,12 @@ git commit -m "fix(sim-conductor): resolve M-tier findings from simulation YYYY-
 git push -u origin "$BRANCH"
 ```
 
-> **Never `git add -p` here — this skill runs to completion unattended.** `-p` is interactive: with
+> **Never `git add -p` here — it needs a terminal, and this skill has none.** `-p` is interactive: with
 > no TTY it either blocks forever, or (with stdin closed) exits **0 having staged nothing**. Measured
 > 2026-08-12 on the documented chain: `add -p` → rc 0, nothing staged → `git commit` → **rc 1**,
 > while `git switch -c` had **already created the branch** — so the run leaves a branch behind, the
 > fixes uncommitted, and a success-shaped exit on the staging step. A silent no-op in the middle of
-> an auto-commit chain is worse than a hang, because only the hang is visible.
+> a commit chain is worse than a hang, because only the hang is visible.
 >
 > **Why an explicit list rather than `-A` or `.`**: `sim-conductor` frequently runs in a checkout
 > shared with other work. `git add -A` sweeps up whatever else is dirty — measured above: a

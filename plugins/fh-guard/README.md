@@ -42,7 +42,7 @@ text tells the agent to stop and ask you. If you decide it should happen, you ru
 own terminal.
 
 **Every other mode** (`default`, `acceptEdits`, `plan`, `dontAsk`). The gate only warns. In `default`
-mode you still see Claude Code's own permission prompt before the call runs.
+mode you still see Claude Code's own permission prompt before the call runs, unless one of your allow rules covers the command.
 
 Set `FH_DESTRUCTIVE_BLOCK=1` in the shell you launch Claude from to block in every mode. Set
 `FH_DESTRUCTIVE_BLOCK=0` to only warn, even in bypass and auto. The agent cannot change this from

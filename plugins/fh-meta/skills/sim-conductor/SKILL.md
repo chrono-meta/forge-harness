@@ -254,7 +254,7 @@ breadth is cheap and the verdict stays trustworthy:
   standpoints at near-zero token cost. A heavier local (27–32B) is a stronger canary than a floor model,
   but **on one probe, not a benchmark** (`[[persona-container-schema]]` §tier-distribution) — so a local
   tier is a **canary, never the gate**.
-- **frontier** carries the **terminal verdict** — the M/S/R triage and any auto-commit decision stay
+- **frontier** carries the **terminal verdict** — the M/S/R triage and the wording of the commit question stay
   frontier. This is the same anchor as Step 0.6: local breadth *decorrelates*, it does not *decide*.
 - Cost-tier routing and the Step 0.6 cross-model gate are complementary, not duplicate: 0.6 *requires* a
   non-session source for risk≥medium (blind-spot closure); cost-tier *distributes* breadth for economy.

@@ -70,7 +70,7 @@ if [ "${1:-}" = "--stdin-raw" ]; then
   CMD=$(cat)
 else
   RAW=$(cat)
-  CMD=$(printf '%s' "$RAW" | python3 -c '
+  CMD=$(printf '%s' "$RAW" | python3 -I -X utf8 -c '
 import json,sys
 try: d = json.load(sys.stdin)
 except Exception: sys.exit(0)
@@ -82,7 +82,7 @@ fi
 printf '%s' "$CMD" | grep -qE '#[[:space:]]*noqa:?[[:space:]]*backtick' && exit 0
 
 # The scanner. Emits one line per finding: "<rule>\t<line>\t<snippet>". Empty output = clean.
-hits=$(printf '%s' "$CMD" | PYTHONIOENCODING=utf-8 python3 -c '
+hits=$(printf '%s' "$CMD" | PYTHONIOENCODING=utf-8 python3 -I -X utf8 -c '
 import re, sys
 text = sys.stdin.read()
 L = len(text)
@@ -184,7 +184,7 @@ if [ "${FH_BACKTICK_BLOCK:-0}" = "1" ]; then
   printf '%s' "$msg" >&2
   exit 2
 fi
-json_out=$(printf '%s' "$msg" | PYTHONIOENCODING=utf-8 python3 -c '
+json_out=$(printf '%s' "$msg" | PYTHONIOENCODING=utf-8 python3 -I -X utf8 -c '
 import json, sys
 h = sys.stdin.read()
 print(json.dumps({"systemMessage": h, "hookSpecificOutput": {"hookEventName": "PreToolUse", "additionalContext": h}}))
