@@ -142,7 +142,7 @@ run_member_r2() { # $1=family $2=role $3=command $4=target $5=outdir
   # 🟥 R4 #8: «mine» is the MEMBER (family+role), not the family — two roles of one family were each
   #    told the other's findings were their own. R4 #5: own rows carry `id` so a kept/revised finding
   #    keeps its identity through round 2 (a declared seed otherwise turns ABSENT while surviving).
-  MINE_FAM="$fam" MINE_ROLE="$role" R2_BLIND="${ROUND2_BLIND:-0}" /usr/bin/python3 -c '
+  MINE_FAM="$fam" MINE_ROLE="$role" R2_BLIND="${ROUND2_BLIND:-0}" /usr/bin/python3 -I -X utf8 -c '
 import sys, json, os
 mine, kin, theirs = [], [], []
 fam, role = os.environ["MINE_FAM"], os.environ["MINE_ROLE"]
@@ -181,7 +181,7 @@ with open(sys.argv[2], "w", encoding="utf-8") as w:
   cmd="${cmd//PROMPT_FILE/$q_pf}"
   eval "$cmd" < "$pf" > "$raw" 2>"$out/err2_${fam}_${role}.txt"
   local rc=$?
-  FAM="$fam" ROLE="$role" RC="$rc" /usr/bin/python3 - "$raw" "$out/part2_${fam}_${role}.jsonl" "$out/findings_r1.jsonl" <<'PYR2'
+  FAM="$fam" ROLE="$role" RC="$rc" /usr/bin/python3 -I -X utf8 - "$raw" "$out/part2_${fam}_${role}.jsonl" "$out/findings_r1.jsonl" <<'PYR2'
 import json, os, re, sys
 own_r1 = {}   # own round-1 id -> its trusted member_id alias (or None)
 try:
@@ -344,7 +344,7 @@ run_member() { # $1=family $2=role $3=command $4=target $5=outdir
   cmd="${cmd//PROMPT_FILE/$q_pf}"
   eval "$cmd" < "$pf" > "$raw" 2>"$out/err_${fam}_${role}.txt"
   local rc=$?
-  FAM="$fam" ROLE="$role" RC="$rc" /usr/bin/python3 - "$raw" "$out/part_${fam}_${role}.jsonl" <<'PY'
+  FAM="$fam" ROLE="$role" RC="$rc" /usr/bin/python3 -I -X utf8 - "$raw" "$out/part_${fam}_${role}.jsonl" <<'PY'
 import json, os, sys
 fam, role, rc = os.environ["FAM"], os.environ["ROLE"], os.environ["RC"]
 src, dst = sys.argv[1], sys.argv[2]

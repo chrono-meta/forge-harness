@@ -1,9 +1,9 @@
 {
   "version": "1.0",
-  "generated": "2026-06-07",
+  "generated": "2026-12-31",
   "source": "derived from AGENTS.md (Agent Registry + Tool restrictions tables) and tracked agent files",
   "convention": "A2A Agent Card pattern — machine-readable capability discovery, count-synced to plugin agents/ directories",
-  "agent_count": 8,
+  "agent_count": 14,
   "agents": [
     {
       "id": "beginner",
@@ -67,6 +67,54 @@
       "role": "Steel-quench dedicated adversary — 3-DNA synthesis of Devil + Innovator + Prescriber; every attack paired with a concrete fix direction",
       "allowed_tools": ["Read", "Grep", "Glob"],
       "invoked_by": ["steel-quench", "install-doctor", "marketplace-gate"],
+      "writes": false
+    },
+    {
+      "id": "designer-lens",
+      "file": "plugins/fh-commons/agents/designer-lens.md",
+      "role": "Designer's view of a screen — layout, hierarchy, states, consistency; review-shaped, does not build",
+      "allowed_tools": ["Read", "Grep", "Glob"],
+      "invoked_by": ["persona-cast", "direct"],
+      "writes": false
+    },
+    {
+      "id": "ux-writer-lens",
+      "file": "plugins/fh-commons/agents/ux-writer-lens.md",
+      "role": "UX writer's view — do buttons, titles and errors say what to do next; review-shaped, does not build",
+      "allowed_tools": ["Read", "Grep", "Glob"],
+      "invoked_by": ["persona-cast", "direct"],
+      "writes": false
+    },
+    {
+      "id": "fe-dev-lens",
+      "file": "plugins/fh-commons/agents/fe-dev-lens.md",
+      "role": "Front-end view — where a screen's implementation tends to go wrong; review-shaped, does not build",
+      "allowed_tools": ["Read", "Grep", "Glob"],
+      "invoked_by": ["persona-cast", "direct"],
+      "writes": false
+    },
+    {
+      "id": "be-dev-lens",
+      "file": "plugins/fh-commons/agents/be-dev-lens.md",
+      "role": "Back-end view — do the API, data and permission contracts a screen assumes hold; review-shaped, does not build",
+      "allowed_tools": ["Read", "Grep", "Glob"],
+      "invoked_by": ["persona-cast", "direct"],
+      "writes": false
+    },
+    {
+      "id": "qa-lens",
+      "file": "plugins/fh-commons/agents/qa-lens.md",
+      "role": "QA view — missing cases and places that cannot be reproduced; review-shaped, does not build",
+      "allowed_tools": ["Read", "Grep", "Glob"],
+      "invoked_by": ["persona-cast", "direct"],
+      "writes": false
+    },
+    {
+      "id": "a11y-lens",
+      "file": "plugins/fh-commons/agents/a11y-lens.md",
+      "role": "Accessibility view — keyboard, screen reader, low vision, colour, cognitive load; review-shaped, does not build",
+      "allowed_tools": ["Read", "Grep", "Glob"],
+      "invoked_by": ["persona-cast", "direct"],
       "writes": false
     }
   ]

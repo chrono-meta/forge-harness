@@ -74,7 +74,7 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # 씨앗 선언을 «작업 시작 전» 에 확정한다 — verify 쪽과 같은 규율(빈 파일·디코드 오류는 설정 오류다)
 ALL_SEEDS="$SEEDED_IDS"
 if [ -n "$SEEDED_FILE" ]; then
-  _FROM_FILE=$(/usr/bin/python3 -c '
+  _FROM_FILE=$(/usr/bin/python3 -I -X utf8 -c '
 import sys
 try:
     with open(sys.argv[1], encoding="utf-8") as fh:
@@ -102,7 +102,7 @@ done
 # bash-derived, so the local run is green while the shipped package is not (cross-family review
 # 2026-09-09, reproduced on dash). The fix is not better escaping; it is handing argv, never a string.
 argv_json() {  # each argument becomes one JSON string — no shell ever parses these
-  ARGV_PY="$*" /usr/bin/python3 -c 'import json,os,sys; print(json.dumps(sys.argv[1:]))' "$@"
+  ARGV_PY="$*" /usr/bin/python3 -I -X utf8 -c 'import json,os,sys; print(json.dumps(sys.argv[1:]))' "$@"
 }
 
 # ── 1. fleet ──────────────────────────────────────────────────────────────────────────────────────
@@ -189,7 +189,7 @@ BLOCKED_MEMBERS=$(grep -c '^MEMBER2\{0,1\} .*status=ZERO_NONJSON$' "$OUT/fleet_r
 # Families are read into a newline-delimited list and validated. An unquoted space-joined expansion
 # let a family literally named "codex gemini" split into two names that match no record, skipping
 # every finding while the run still exited 0.
-/usr/bin/python3 -c '
+/usr/bin/python3 -I -X utf8 -c '
 import json,re,sys
 seen=[]
 for l in open(sys.argv[1],encoding="utf-8"):
@@ -216,7 +216,7 @@ fi
 #    분할 루프는 바뀌지 않는다 — 여전히 발견자별이다. 바뀌는 것은 «누가 검증할 수 있나» 뿐이다.
 #    rc!=0 인 멤버는 제외한다: 안 돌아간 CLI 는 검증도 못 한다(한도 소진이 그 형태).
 ROSTER="$OUT/roster.txt"
-/usr/bin/python3 -c '
+/usr/bin/python3 -I -X utf8 -c '
 import re,sys
 seen=[]
 for l in open(sys.argv[1],encoding="utf-8",errors="replace"):
@@ -293,7 +293,7 @@ while IFS= read -r PROD; do
   mkdir -p "$SD" || { echo "finding_pipeline: cannot create $SD" >&2; note_rc 2; continue; }
   # An extraction that FAILS and an extraction that finds nothing are not the same event; the first
   # draft's `[ -s ] || continue` read both as "empty partition" and left WORST at 0.
-  if ! /usr/bin/python3 -c '
+  if ! /usr/bin/python3 -I -X utf8 -c '
 import json,sys
 prod=sys.argv[2]
 for l in open(sys.argv[1],encoding="utf-8"):
@@ -333,7 +333,7 @@ for l in open(sys.argv[1],encoding="utf-8"):
     # 🟥 R6 #3: resolve each declared seed against the WHOLE fleet result BEFORE partitioning — two rows in
     #    different splits sharing one member_id each looked unique inside their split (CLEAN twice) while the
     #    unsplit verifier calls the same declaration AMBIGUOUS. Global multiplicity is decided once, here.
-    _AMBIG=$(ALL_SEEDS="$ALL_SEEDS" /usr/bin/python3 -c '
+    _AMBIG=$(ALL_SEEDS="$ALL_SEEDS" /usr/bin/python3 -I -X utf8 -c '
 import sys, json, os, collections
 want = {x.strip() for x in os.environ.get("ALL_SEEDS", "").split(",") if x.strip()}
 cnt = collections.Counter()
@@ -354,7 +354,7 @@ print(",".join(sorted(k for k, c in cnt.items() if c > 1)))' "$FINDINGS")
       echo "  🟥 seed(s) $_AMBIG match more than one fleet row — member ids are only locally unique; declare the routing id instead" >&2
       exit 5
     fi
-    _SPLIT_SEEDS=$(ALL_SEEDS="$ALL_SEEDS" /usr/bin/python3 -c '
+    _SPLIT_SEEDS=$(ALL_SEEDS="$ALL_SEEDS" /usr/bin/python3 -I -X utf8 -c '
 import sys, json, os
 want = {x.strip() for x in os.environ.get("ALL_SEEDS", "").split(",") if x.strip()}
 have = set()
@@ -419,7 +419,7 @@ TOTAL_WRONG=$(count_lines '"reinstated": *true' "$OUT/confirmed.jsonl")
 #    깨진 JSON 도 전부 «100%» 가 된다(cross-family R3 가 A급 둘로 지목, 재현됨).
 #    판정 = 「해결된 verdict 를 실제로 들고 있는 행」의 수다. 없으면 0 이고, 그것이 fail-closed 다.
 _count_json() {   # $1 = 파일, $2 = 필드, $3.. = 셀 값들. 실패는 «0» 이 아니라 비-영 종료로 낸다.
-  /usr/bin/python3 -c '
+  /usr/bin/python3 -I -X utf8 -c '
 import sys, json
 path, field, want = sys.argv[1], sys.argv[2], set(sys.argv[3:])
 n = 0
@@ -444,7 +444,7 @@ with fh:
 print(n)' "$@"
 }
 _count_lines_json() {   # 행 수 — 같은 실패 규율
-  /usr/bin/python3 -c '
+  /usr/bin/python3 -I -X utf8 -c '
 import sys
 n = 0
 try:
@@ -470,7 +470,7 @@ TOTAL_DEBATE=$(_count_json "$OUT/confirmed.jsonl" verdict needs-debate) || COUNT
 # 호환을 위해 «reinstated 이면서 false-positive» 도 판정으로 센다 — 그 행은 감사가 «되돌렸다» 는
 # 결정을 받은 것이지 미판정이 아니다.
 JUDGED_CONF=$(_count_json "$OUT/confirmed.jsonl" verdict confirmed) || COUNT_ERR=1
-JUDGED_REINST=$(/usr/bin/python3 -c '
+JUDGED_REINST=$(/usr/bin/python3 -I -X utf8 -c '
 import sys, json
 n = 0
 try:
@@ -498,7 +498,7 @@ TOTAL_JUDGED=$(( JUDGED_CONF + JUDGED_DROP + JUDGED_REINST ))
 # 🟥 Split-level ABSENT cannot fire once seeds are filtered per split, so the "did the control run
 # at all?" question is asked ONCE, globally, against the whole fleet output.
 if [ -n "$ALL_SEEDS" ]; then
-  _SEEDS_SEEN=$(ALL_SEEDS="$ALL_SEEDS" /usr/bin/python3 -c '
+  _SEEDS_SEEN=$(ALL_SEEDS="$ALL_SEEDS" /usr/bin/python3 -I -X utf8 -c '
 import sys, json, os
 want = {x.strip() for x in os.environ.get("ALL_SEEDS", "").split(",") if x.strip()}
 have = set()
@@ -522,7 +522,7 @@ print(len(want & have))' "$FINDINGS")
   #   두 경로로 그렇게 된다: ⓐ fleet 출력에 애초에 없다 ⓑ 있는데 producer_family 가 없거나
   #   지원되지 않아 라우팅에서 빠진다. 둘 다 «통제가 그 씨앗에 대해 안 돌았다» 는 같은 사실이다.
   #   (cross-family round 5, gemini 계열.)
-  _SEEDS_MISSED=$(ALL_SEEDS="$ALL_SEEDS" ROUTED="${SEEDS_ROUTED:-}" /usr/bin/python3 -c '
+  _SEEDS_MISSED=$(ALL_SEEDS="$ALL_SEEDS" ROUTED="${SEEDS_ROUTED:-}" /usr/bin/python3 -I -X utf8 -c '
 import os
 want = {x.strip() for x in os.environ.get("ALL_SEEDS", "").split(",") if x.strip()}
 got  = {x.strip() for x in os.environ.get("ROUTED", "").split(",") if x.strip()}

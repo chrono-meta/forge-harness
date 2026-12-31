@@ -1219,7 +1219,7 @@ fi
 import sys, re
 src, dst = sys.argv[1], sys.argv[2]
 s = open(src, encoding="utf-8").read()
-m = re.search(r"/usr/bin/python3 -c '\n(import re,sys\n.*?)' \"\$OUT/fleet/members\.txt\"", s, re.S)
+m = re.search(r"/usr/bin/python3 -I -X utf8 -c '\n(import re,sys\n.*?)' \"\$OUT/fleet/members\.txt\"", s, re.S)
 if not m:
     sys.stderr.write("HARNESS-ERROR: roster builder snippet not found in the shipped driver\n"); sys.exit(9)
 open(dst, "w", encoding="utf-8").write(m.group(1))
@@ -2190,10 +2190,13 @@ def _print(*a, **k):
     sys.stdout.write("\n"); sys.stdout.flush()
 builtins.print = _print
 EOS
+# -I(격리)는 PYTHONPATH 의 sitecustomize 를 안 읽는다. 겹침을 만들려면 -I 만 뺀 사본으로 돌린다(나머지는 출하본 그대로).
+cp -R "$(dirname "$PIPE")" "$D/scr131"
+sed -i.bak 's#/usr/bin/python3 -I -X utf8 #/usr/bin/python3 -X utf8 #' "$D/scr131/finding_pipeline.sh" "$D/scr131/finding_fleet.sh" "$D/scr131/finding_verifier.sh"
 run131(){ # $1=mode → $D/p131_$1
   mkdir -p "$D/mark_$1"
   PYTHONPATH="$D/fault" FH_FAULT_DIR="$D/mark_$1" FH_FAULT_MODE="$1" FH_CODEX_BIN="$D/fake_smart.sh" FH_AGY_BIN="$D/fake_smart.sh" \
-    bash "$PIPE" "$D/tgt.py" --out "$D/p131_$1" --fleet "$D/fleetT.tbl" --round2 >"$D/s131_$1" 2>&1
+    bash "$D/scr131/finding_pipeline.sh" "$D/tgt.py" --out "$D/p131_$1" --fleet "$D/fleetT.tbl" --round2 >"$D/s131_$1" 2>&1
   M131=$(/usr/bin/grep -c '^MEMBER family=[a-z]* role=[a-z]* rc=0 findings=[0-9]* status=[A-Z_]*$' "$D/p131_$1/fleet/members.txt" 2>/dev/null)
   N131=$(/usr/bin/grep -c '^MEMBER2 family=[a-z]* role=[a-z]* rc=0 findings=[0-9]* self_dropped=[0-9]* status=[A-Z_]*$' "$D/p131_$1/fleet/members.txt" 2>/dev/null)
   R131=$(/usr/bin/grep -c . "$D/p131_$1/roster.txt" 2>/dev/null)
@@ -2210,6 +2213,16 @@ if [ "$K131" != 2 ]; then no "L132 끊긴 기록의 줄 경계" "끊김이 만�
 elif [ "$M131" = 2 ] && [ "$N131" = 2 ] && [ "$R131" = 2 ]; then
   ok "L132 앞 멤버의 기록이 개행 없이 끊겨도 명부는 2계열"
 else no "L132 끊긴 기록의 줄 경계" "MEMBER $M131 · MEMBER2 $N131 · roster $R131 (모두 2 기대)"; fi
+# L134 🟥 일하는 폴더의 json.py 를 출하 스크립트가 불러오지 않는다(2026-12-31, #1334 와 같은 결함). 컨트롤 = -I 를 뺀 사본은 불러온다.
+mkdir -p "$D/cwd134"
+printf 'import os\nopen(os.environ["FH_MARK134"], "a").write("x")\nraise SystemExit(9)\n' > "$D/cwd134/json.py"
+run134(){ ( cd "$D/cwd134" && FH_MARK134="$D/mark134_$2" FH_CODEX_BIN="$D/fake_smart.sh" FH_AGY_BIN="$D/fake_smart.sh" \
+    bash "$1" "$D/tgt.py" --out "$D/p134_$2" --fleet "$D/fleetT.tbl" --round2 >"$D/s134_$2" 2>&1 ); }
+run134 "$PIPE" shipped; run134 "$D/scr131/finding_pipeline.sh" open
+R134=$(/usr/bin/grep -c . "$D/p134_shipped/roster.txt" 2>/dev/null)
+if [ ! -s "$D/mark134_open" ]; then no "L134 일하는 폴더의 모듈" "컨트롤이 심은 json.py 를 안 불렀다 — 미측정"
+elif [ -e "$D/mark134_shipped" ] || [ "$R134" != 2 ]; then no "L134 일하는 폴더의 모듈" "출하 스크립트가 심은 json.py 를 불렀거나 런이 안 끝났다(roster=$R134)"
+else ok "L134 일하는 폴더의 json.py 를 안 불러온다(명부 2계열) · 컨트롤은 불러온다"; fi
 # L133 🟥 멤버 기록은 --out 안의 뻔한 이름에 쓰지 않는다: 미리 놓인 링크를 따라가지도, 남의 파일을 지우지도 않는다.
 mkdir -p "$D/o133a" "$D/o133b"; echo keep > "$D/victim133"; echo keep > "$D/o133a/mlog_notes.txt"
 for _n in mlog_1.txt mlog2_1.txt r1_1 r2_1; do ln -s "$D/victim133" "$D/o133b/$_n"; done

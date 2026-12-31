@@ -6,7 +6,11 @@
 # to the declared value), not whether the restriction is right.
 #   T1 every declared file exists and its `tools:` line equals the declared value
 #   T2 every agent file under plugins/*/agents and .claude/agents that has a `tools:` line is declared
+#   T3 AGENTS.md (roster table and tool table) and .claude/registry/agent_cards.json name exactly the
+#      declared agents with the same tools (2026-12-31: six agents had shipped and neither named them)
 #   K1-K3 known pair on a temp copy: deletion / widening / undeclared new agent → red; untouched → green
+#   K6-K11 the same for T3: untouched → green; dropped roster row / other tools / wrong count /
+#      a row for no agent / an agent named twice → red
 set -u
 ROOT="${1:-$(cd "$(dirname "$0")/.." && pwd)}"
 PIN="$ROOT/scripts/agent_tools_pin.txt"
@@ -41,11 +45,61 @@ check() {  # $1 = repo root; prints problems, returns count via rc (capped)
   [ "$n" -eq 0 ]
 }
 
+roster() {  # $1 = repo root; prints problems, rc 1 on any (a file that cannot be read is a problem too)
+  python3 -I - "$1" <<'PY'
+import json, os, re, sys
+R, bad = sys.argv[1], []
+pin = [l.rstrip("\n").split("|", 1) for l in open(R + "/scripts/agent_tools_pin.txt", encoding="utf-8")
+       if l.strip() and not l.startswith("#")]
+def table(name, items):
+    out = {}
+    for k, v in items:
+        if k in out:
+            bad.append("%s: %s named twice" % (name, k))
+        out[k] = v
+    return out
+want = table("pin list", [(os.path.basename(f)[:-3], (f, [t.strip() for t in v.split(",")])) for f, v in pin])
+if not want:
+    bad.append("no agent declared — nothing measured")
+text = open(R + "/AGENTS.md", encoding="utf-8").read()
+def rows(heading, cells):
+    part = text.split("\n" + heading + "\n", 1)
+    if len(part) == 1:
+        bad.append("AGENTS.md: heading «%s» not found — not measured" % heading)
+        return []
+    part = re.split(r"\n#{2,3} ", part[1])[0]
+    got = [[c.strip() for c in l.strip().strip("|").split("|")] for l in part.split("\n") if l.lstrip().startswith("|")][2:]
+    bad.extend("%s: a row with %d cells, not %d: %s" % (heading, len(r), cells, r[0]) for r in got if len(r) != cells)
+    return [r for r in got if len(r) == cells]
+reg = table("roster table", [(r[0].strip("`"), r[1].strip("`")) for r in rows("## Agent Registry", 4)])
+tab = table("tool table", [(r[0].strip("`"), [t.strip() for t in r[1].split(",")]) for r in rows("### Tool restrictions", 2)])
+d = json.load(open(R + "/.claude/registry/agent_cards.json", encoding="utf-8"))
+cards = table("agent_cards.json", [(a["id"], a) for a in d["agents"]])
+for name, have in (("roster table", reg), ("tool table", tab), ("agent_cards.json", cards)):
+    bad += ["%s: missing %s" % (name, n) for n in sorted(set(want) - set(have))]
+    bad += ["%s: no such agent %s" % (name, n) for n in sorted(set(have) - set(want))]
+for n, (f, t) in sorted(want.items()):
+    if n in reg and reg[n] != f:
+        bad.append("roster table: %s points at %s" % (n, reg[n]))
+    if n in tab and tab[n] != t:
+        bad.append("tool table: %s says %s, its file %s" % (n, tab[n], t))
+    if n in cards and (cards[n]["file"] != f or cards[n]["allowed_tools"] != t):
+        bad.append("agent_cards.json: %s differs from its file" % n)
+if not d.get("agent_count") == len(want) == len(d["agents"]):
+    bad.append("agent_cards.json: agent_count %s, cards %d, declared %d" % (d.get("agent_count"), len(d["agents"]), len(want)))
+for b in bad:
+    print("  " + b)
+sys.exit(1 if bad else 0)
+PY
+}
+
 fail=0
 declared=$(grep -cvE '^(#|$)' "$PIN" 2>/dev/null); declared=${declared:-0}
 if [ "$declared" -eq 0 ]; then echo "  ❌ T0 pin list empty or missing — nothing measured"; fail=1
 elif out="$(check "$ROOT")"; then echo "  ✅ T1/T2 $declared declared tools: lines present, unchanged, none undeclared"
 else echo "$out"; echo "  ❌ T1/T2 tools: pin drift"; fail=1; fi
+if out="$(roster "$ROOT" 2>&1)"; then echo "  ✅ T3 AGENTS.md tables and agent_cards.json match the declared agents"
+else echo "$out"; echo "  ❌ T3 agent roster drift"; fail=1; fi
 
 # Known pair on a temp copy of just the files involved.
 T="$(mktemp -d "${TMPDIR:-/tmp}/atp.XXXXXX")"; trap 'rm -rf "$T"' EXIT
@@ -69,5 +123,18 @@ mk; printf '%s' "$(cat "$T/r/scripts/agent_tools_pin.txt")" > "$T/r/scripts/agen
 last="$(grep -vE '^(#|$)' "$PIN" | tail -1 | cut -d'|' -f1)"; sed -i.bak '/^tools:/d' "$T/r/$last"
 check "$T/r" >/dev/null && { echo "  ❌ K5 last unterminated entry skipped"; fail=1; } || echo "  ✅ K5 unterminated last entry still checked → red"
 
-echo "agent_tools_pin lanes: $([ $fail = 0 ] && echo PASS || echo FAIL)"
+# K6-K11: each red must name its own reason, so neither a crash nor a mutation that changed nothing counts as a catch
+mkr() { mk; mkdir -p "$T/r/.claude/registry"; cp "$ROOT/AGENTS.md" "$T/r/"; cp "$ROOT/.claude/registry/agent_cards.json" "$T/r/.claude/registry/"; }
+red() {  # $1 = lane, $2 = words the output must hold
+  local got rc; got="$(roster "$T/r" 2>&1)"; rc=$?
+  case "$rc:$got" in 1:*"$2"*) echo "  ✅ $1 → red" ;; *) echo "  ❌ $1 not caught (rc=$rc): $got"; fail=1 ;; esac; }
+who="$(basename "$first" .md)"
+mkr; if out="$(roster "$T/r" 2>&1)"; then echo "  ✅ K6 untouched roster green (control)"; else echo "  ❌ K6 control red: $out"; fail=1; fi
+mkr; grep -vE "^\| *\`$who\` *\| *\`plugins/" "$ROOT/AGENTS.md" > "$T/r/AGENTS.md"; red "K7 dropped roster row" "roster table: missing $who"
+mkr; sed -E "s/^\| *\`$who\` *\| *Read.*/| \`$who\` | Read, Write |/" "$ROOT/AGENTS.md" > "$T/r/AGENTS.md"; red "K8 other tools in the table" "tool table: $who says"
+mkr; sed 's/"agent_count": [0-9]*/"agent_count": 1/' "$ROOT/.claude/registry/agent_cards.json" > "$T/r/.claude/registry/agent_cards.json"; red "K9 wrong agent_count" "agent_count 1,"
+mkr; awk '{print} /^### Tool restrictions/{s=1} s && /^\|-/{print "| ghost | Read |"; s=0}' "$ROOT/AGENTS.md" > "$T/r/AGENTS.md"; red "K10 a row for no agent" "tool table: no such agent ghost"
+mkr; awk -v w="$who" '{print} /^### Tool restrictions/{s=1} s && /^\|-/{print "| `" w "` | Read, Write |"; s=0}' "$ROOT/AGENTS.md" > "$T/r/AGENTS.md"; red "K11 an agent named twice" "tool table: $who named twice"
+
+echo "agent_tools_pin lanes:$([ $fail = 0 ] && echo PASS || echo FAIL)"
 exit $fail
