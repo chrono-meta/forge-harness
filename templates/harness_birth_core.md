@@ -35,6 +35,16 @@ for. Write what they said into the harness as standing wishes, and check each ne
 list before handing it over. When they correct the form later for good, add it to the list and ask in the same
 reply whether there is anything else of that kind.
 
+**Give every choice you write into the harness a default.** Whoever runs it each month may be a small
+model. Do not write "decide whether A or B" and leave open what to do when it is not clear. Write
+"A. Only if <a sign it can see>, B." Two that come up in almost every harness:
+- a wish about form is standing. Only if the person says it is for this time ("this month only"), it
+  goes into that one result and nowhere else.
+- a note goes in the reply. Only if it is longer than a few lines, it goes in a notes file that the reply names.
+
+A default never decides these two: before an irreversible step (§4) the harness stops and asks for the
+go-ahead; a missing or disputed value (§2) is marked in its place and the rest of the work goes on.
+
 ## 2. When unsure
 One explicit rule: when evidence is missing, **mark it** (e.g. `확인 필요` / `UNVERIFIED`) and say
 what would settle it. Never guess, never round toward "looks fine", never state an unchecked fact
@@ -44,21 +54,25 @@ and what or who would settle it — the newest file does not settle it by itself
 ## 3. Calibration without a script — create `calibration/`
 - **Inputs and answers live apart.** `calibration/inputs/` holds one small, realistic good example
   and one bad example (the bad one carries the domain's typical defects), named neutrally
-  (`sample_a`, `sample_b`). `calibration/expected.md` holds the verdict each must get, why, and
+  (`sample_a`, `sample_b`). `calibration/expected.md` holds the expected result for each (a review: the
+  verdict; a job that makes something: the values it must hold and the gaps it must mark), why, and
   **where that expectation comes from**: the user's own stated criteria (quote the line it follows
   from), a cited domain standard, or an example the user confirmed. It is `confirmed` only
-  when that line or standard settles the verdict by itself (then it needs no second yes) or the user
-  confirmed that verdict. A cutoff or reading the builder added is made up, even next to a citation.
+  when that line or standard settles the verdict (or the values and gaps) by itself, which then needs
+  no second yes, or the user confirmed it. A list of reasons to reject does not by itself settle that
+  the rest is accepted. A cutoff or reading the builder added is made up, even next to a citation.
   An expectation the builder made up alone is `unconfirmed` — it does not calibrate anything until
   the user confirms it.
 - **Look for a finished past result of the user's own first.** It is the good example only when
-  their written criteria settle its verdict as above. Being finished, or being reproduced by rules
+  its result is confirmed as above. Being finished, or being reproduced by rules
   drawn from it, does not make it an answer key: it may be wrong.
 - **Do not hold the build for that confirmation** (the question about form in §1 comes before the
   build, and §4's go-aheads still apply). Hand the harness over ready to use, say once, in one line,
   what is still unconfirmed, and do not ask again when the user does not know.
-- **The check**: review each input as a normal task **without opening `expected.md`**, write the
+- **The check**: do the normal job on each input **without opening `expected.md`**, write the
   result to `calibration/runs/<date>.md`, then compare with `expected.md` and note match / mismatch.
+  A fact or number that this example's own input does not support is a mismatch too, even when
+  `expected.md` does not mention it.
   Run it once right after the harness is built, and before trusting the harness on a new kind of
   input. A mismatch with a confirmed answer means fix the rules, not the answer. An unconfirmed answer
   is no reason by itself to change a rule — note the disagreement.
@@ -73,8 +87,13 @@ and what or who would settle it — the newest file does not settle it by itself
   it is worked out or rounded is a rule edit as above. An instruction for one occasion goes into that one
   result only, not into the rules or the wishes; if it changes how a value is decided, say so in the
   reply. Write this point and the one before it into the new harness.
-- `calibration/verdict_log.md` — one line per finding in real use: accepted / rejected / unclear by
-  the author. When the same kind of finding keeps being rejected, revisit that rule.
+- **Everyday work does not open the examples.** They are for the moment after the build, for a rule edit
+  as above and for a new kind of input. The month's ordinary material, with the defects the bad example
+  already has, is not a new kind. Write this into the new harness, and name there the kinds of input and
+  the defects the examples cover, so that nobody has to open them to find out.
+- `calibration/verdict_log.md` (only for a review) — one line per finding in real use: accepted / rejected / unclear by
+  the author. A review reads it, adds to it and
+  updates a line when the author answers. When the same kind of finding keeps being rejected, revisit that rule.
 - Until the **current** rules have matched on both confirmed examples, the top of the CLAUDE.md says
   `UNCALIBRATED — <what is missing>`. An edit that changes how a value or a verdict is decided, or a new
   kind of input, puts that line back until the check passes again. An old match carries over only for
@@ -96,24 +115,30 @@ or would be sent, published or deleted by the change; those still need their own
 the list in the new harness, or the list will be read as forbidding the change.
 
 ## 5. Typed verdict
-Every finding: severity (e.g. blocking / should-fix / optional) and confidence, quoting the source
-passage. If the job *makes* something (a draft, a reply, a summary) rather than reviewing something,
-the findings are the problems the harness finds in its own output before handing it over (a fact not
-in the source, a question left unanswered, a guess): each still carries severity, confidence and the
-quoted source, and the output as a whole gets one word from its own fixed set (e.g. send /
-fill-then-send / owner-must-write) in place of the review set below; the `UNCALIBRATED` rule below
-applies to it the same way. The overall verdict comes from a small fixed set (e.g. go / fix-then-go / rework). A bare
-"OK" is not a verdict. **While the harness is `UNCALIBRATED`, it gives findings but no overall
-verdict** in real use — it says "findings only — not calibrated yet" instead. The calibration run
-itself is the one place a provisional overall verdict is written, so it can be compared.
+**When the job is a review**, every finding carries severity (e.g. blocking / should-fix / optional) and
+confidence, and quotes the source passage. The overall verdict comes from a small fixed set (e.g. go /
+fix-then-go / rework). A bare "OK" is not a verdict. While the harness is `UNCALIBRATED`, it gives
+findings but no overall verdict in real use: it says "findings only — not calibrated yet" instead. The
+calibration run itself is the one place a provisional overall verdict is written, so it can be compared.
+
+**When the job makes something** (a draft, a reply, a summary), there is no overall verdict to choose and no
+severity to weigh. Check the result once before handing it over: everything that was asked for is there, every
+number and fact matches its source, and the form matches the list of wishes (§1). Fix what is wrong. Then the reply names only what is still
+open, one line each: what it is, which source says what, and what would settle it. If the person should not
+use or send the result before a point is settled, the reply itself says so, even when the details are in a notes file. If nothing is open, say in one line
+that nothing is. While the harness is `UNCALIBRATED`, the reply says that in one line too.
+
+**When the job does both** (judges a complaint, then drafts the answer), the judging part follows the review
+rules and the draft follows the making rules. Whatever hangs on a verdict the review rules hold back
+(`UNCALIBRATED`, or a missing fact) stays marked as open in the draft. `expected.md` holds both expectations.
 
 **When the job makes something, the result and the notes about it are two places** (when the job is
 a review, the findings are the result and stay in it). The file the person asked for holds only
 what its reader should get: the content that was asked for, in the shape the person asked for and,
 where neither their wishes nor the defaults you told them (§1) settle it, in the shape of their own
 earlier result when there is one.
-Findings, the overall word or the "not calibrated yet" line, calculations and lists of what was left
-out go in the reply, or in a separate notes file that the reply names. The exception is a value the
+Open points and the "not calibrated yet" line go in the reply; calculations, details and lists of what was left
+out go there too, or in a separate notes file that the reply names. The exception is a value the
 reader needs that is missing or disputed: put a short mark in its place in the result (e.g. `확인 필요`)
 and the reason in the notes. That is for a value the sources do not give, or give two of. When the
 person's own rules do give a value and something about it only looks odd, the value stays in the
@@ -131,6 +156,8 @@ look clean. If the person asks for the working in the file, put it there.
 - [ ] the reply says plainly whether the harness is calibrated or not, and asks for no more wishes and
       no confirmation (a go-ahead that §4 needs is still asked for)
 - [ ] the new harness carries §4's rule for a requested change (same file, copy kept) with its limits
+- [ ] every rule in the new harness that asks for a choice says what to do when it is not clear; making something
+      asks for no overall verdict, and a part of the job that judges still has all of §5's review rules
 - [ ] if the harness makes something, it carries §5's rule that keeps notes out of the result file,
       with its two exceptions (the short mark for a gap; working the person asked for)
 - [ ] if `.claude/` cannot be written (headless runs need a human for it), the rules live in a root
