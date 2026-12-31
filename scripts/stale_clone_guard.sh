@@ -102,6 +102,7 @@ if [ "${FH_STALE_CLONE_NO_FETCH:-0}" != "1" ]; then
   [ "$_BUDGET" -gt 150 ] && _BUDGET=150
   # stdout AND stderr to /dev/null: the child inherits this hook's stdout pipe, and a
   # still-running child holding it open would stall the hook runner past our own exit.
+  trap 'kill $(jobs -pr) 2>/dev/null' EXIT   # the hook is stopped early → the fetch goes with it
   GIT_TERMINAL_PROMPT=0 git -C "$ROOT" fetch -q "$REMOTE" >/dev/null 2>&1 &
   _FPID=$!
   _t=0

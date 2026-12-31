@@ -116,7 +116,9 @@ if ! mkdir "$LOCK" 2>/dev/null; then
   mkdir "$LOCK" 2>/dev/null || { say "HARNESS-ERROR: cannot take $LOCK"; exit 2; }
 fi
 echo $$ > "$LOCK/pid"
-trap 'rm -f "$LOCK/pid"; rmdir "$LOCK" 2>/dev/null' EXIT
+# The builder runs with its permission prompts off, so it must never outlive the loop that watches it: a stop
+# used to free the lock and leave the builder running (measured 2027-01-01). Children first, then the lock.
+trap 'for _p in $(jobs -pr); do pkill -P "$_p" 2>/dev/null; kill "$_p" 2>/dev/null; done; rm -f "$LOCK/pid"; rmdir "$LOCK" 2>/dev/null' EXIT
 
 [ -f "$REPORT" ] || printf '# self-dev loop — %s\n\n' "$DATE" > "$REPORT"
 rep "## run $(date '+%H:%M') · clone=$CLONE · dry=$DRY · no_merge=$NO_MERGE"
