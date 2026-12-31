@@ -79,6 +79,13 @@ is, for any session that does not already know its filename, indistinguishable f
   override. Carries the calibrated where-it-is-not table and reproduction commands.
 - `knowledge/shared/harness-core/agents_md_runtime_details.md` — #codex, #agents-md, #entrypoint.
   Runtime detail for the non-Claude entry point.
+- `knowledge/shared/harness-core/fh_4axis_gate_detail.md` — #4-axis, #marker, #gate-history. Full text
+  behind the thin `.claude/rules/fh_4axis_gate.md`: read the section of a marker field that is new to you,
+  or when the commit hook blocks.
+- `knowledge/shared/harness-core/governor_landing_before_compact.md` — #compaction, #governor. How a
+  governor has a session land its work before the automatic compaction comes.
+- `knowledge/shared/harness-core/lease_record_channel.md` — #lease, #permission-record. A session drafts
+  the line that records what the operator allowed; the operator writes it (`lease_line_apply.sh`).
 - `knowledge/shared/harness-core/checkout_layer_drift.md` — #checkout-drift, #gate-wiring,
   #silent-degrade. 같은 커밋이 두 체크아웃에서 다른 판정을 내는 이유 — READ 층은 git 으로 오고
   ENFORCE·EVIDENCE·PATTERN 층은 안 온다. 두 체크아웃 실측 15행, 세 갈림 방향, 그리고 이 측정이
@@ -207,6 +214,28 @@ is, for any session that does not already know its filename, indistinguishable f
 ## Sessions
 
 <!-- Add entries in reverse date order (newest at top) -->
+
+### 2026-12-31 | forge-harness | #releases, #v3.33-v3.50, #catalog-drift
+**File:** `plugins/fh-meta/CHANGELOG.md`
+A release ledger like the one of 2026-10-28, because no session entry was written in between. A line names what to look for in one or two releases, not everything in them. The changelog section of the same version has the rest.
+- v3.33.0 (10-28): absorption queue (`absorption_queue.py`); two extra lines on a builder's context card; post-rewrite check in `ko-tech-writer`.
+- v3.34.0 (10-31): weekly slow leg of `frontier-digest`; landing check keyed on source ids.
+- v3.35.0 (11-01): degrade scan reads the staged content; selfcheck shards; seven skills split.
+- v3.36.0/1 (11-01/02): new skill `standpoint-review`; the utterance hook waits up to three seconds for its lock when two prompts land at once.
+- v3.37.0 (11-04): destructive commands are refused by default in bypass mode; `correction_moments.py`; the live-eval report names the probes that flipped since the previous night.
+- v3.38.0/1 (11-05/06): unattended self-development loop (`selfdev_loop.sh`) with path-tier auto-merge; doctrine mapped to outside terms.
+- v3.39.0/1 (11-07/08): `fh_module_contract.md` v0 with the first two module manifests; then its glossary.
+- v3.40.0 (11-13): three merge and verification scripts refuse more, among them `pr_merge_verified.sh --lease`.
+- v3.41.0, v3.42.0 (11-13/14): lane identity tripwire; fixture-guard ratchet for lanes that call git.
+- v3.43.0 (11-15): live-eval records event traces by default; four probes check that a file was really read.
+- v3.44.0 (11-17): `codex_launch_guard.sh`; FH scripts start `agy` only through its guard; `--senses` in `ko-tech-writer`.
+- v3.45.0 (11-20): `fh-gate` execution layer, a pass after `/code-review`'s method, the history-aware «elephant» pass.
+- v3.46.0 (11-21): new `deep-clarify` interview; five-field close retrospective.
+- v3.47.0, v3.48.0 (11-22/23): the default, goldfish and elephant review calls of `fh-gate` are read-only; a help or version flag counts only on its own, and under `CI` not even then.
+- v3.49.0 (11-26): protected paths in `.fh-gate-protected` escalate; with `FH_GATE_EXEC=on` the base version of an edited or deleted lane runs too.
+- v3.50.0 (12-31): secret-file read guard in `fh-guard`; skill `essay-writer`; four opt-in cartridges; `agy_walled.sh`; `sim-conductor`, `field-harvest`, `install-wizard` and `goal-quench` ask before a commit or a hook.
+- Not covered: single feature PRs. Dates are those of the changelog; two tags are one day later.
+- Tags: `releases` `catalog-drift`
 
 ### 2026-10-28 | forge-harness | #releases, #v3.22-v3.32, #catalog-drift
 **File:** `package.json`
