@@ -12,6 +12,8 @@
 #   R8 합계 = 측정된 칸의 합(MEMORY 는 적재분)
 #   R9 되돌림: nchars 를 바이트로 바꾼 변이체 → R1 이 빨개져야 한다(적용 확인 → 실행 → 판정)
 #   R10 실물: 이 레포 CLAUDE.md 줄이 독립 계산(len)과 같은 값
+#   R12 harness-doctor SKILL.md 의 상주 크기 블록: 문서에 적힌 그대로 꺼내 실행 — 한글 픽스처의 합이 독립 len 과 같고,
+#       바이트로 되돌리면 다른 등급을 낸다
 # CLAUDE.md 크기 «가드»(18,000 한계)는 scripts/test_claude_md_size_lanes.sh 가 맡는다 — 여기서 다시 안 잰다.
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"; ROOT="$(cd "$HERE/.." && pwd)"
@@ -168,6 +170,35 @@ u="/"+"Users"; h="/"+"home"   # 리터럴 홈 경로를 파일에 안 남긴다(
 print(m.show(u+"/zz-alice/x/CLAUDE.md"), m.show(h+"/zz-bob/y"))' "$D" "$METER" > "$D/red.txt"
 if /usr/bin/grep -q "zz-" "$D/red.txt"; then no "R11 residency" "$(cat "$D/red.txt")"
 else ok "R11 residency: /Users/<x> · /home/<x> → <user> ($(tr '\n' ' ' < "$D/red.txt"))"; fi
+
+# ── R12 harness-doctor 의 상주 크기 블록: 문서에서 꺼내 그대로 실행한다 ──
+DOC="$ROOT/plugins/fh-meta/skills/harness-doctor/SKILL.md"; F="$D/foot"; T12="$D/repoK"
+mkdir -p "$T12/.claude/rules"
+SLUG12=$(printf '%s' "$T12" | sed 's|^/||; s|/|-|g'); mkdir -p "$D/h12/.claude/projects/-$SLUG12/memory"
+python3 - "$DOC" "$F" "$T12" "$D/h12/.claude/projects/-$SLUG12/memory/MEMORY.md" <<'PY'
+import re, sys
+doc, out, t, mem = sys.argv[1:]
+b = [x for x in re.findall(r"```bash\n(.*?)```", open(doc, encoding="utf-8").read(), re.S) if "always-loaded TOTAL" in x]
+open(out + ".sh", "w", encoding="utf-8").write(b[0] if len(b) == 1 else "")
+open(out + ".bytes.sh", "w", encoding="utf-8").write(b[0].replace('encoding="utf-8").read()', '"rb").read()') if len(b) == 1 else "")
+w = lambda p, s: open(p, "w", encoding="utf-8", newline="").write(s)
+w(t + "/CLAUDE.md", "@imp.md\n" + "가" * 30000 + "\n"); w(t + "/CLAUDE.local.md", "a한😀\n"); w(t + "/imp.md", "나" * 100); w(t + "/.claude/rules/r.md", "다\r\n라\n"); w(t + "/.claude/rules/empty.md", ""); w(mem, "마" * 7)
+PY
+W12=$((8 + 30001 + 4 + 100 + 4))      # CLAUDE.md · local · import · rule(CRLF 는 한 글자) · 빈 파일 0, 문자 수
+if [ ! -s "$F.sh" ] || cmp -s "$F.sh" "$F.bytes.sh"; then
+  no "R12 진단 블록" "문서에서 블록을 못 꺼냈거나 되돌림이 적용되지 않았다 — 계기 오류, 통과 아님"
+else
+  for RUN in "C bash" "en_US.UTF-8 bash" "C zsh"; do
+    SH12=${RUN#* }; command -v "$SH12" >/dev/null 2>&1 || { echo "  ·  R12 $SH12 없음 — 미측정(통과 아님)"; continue; }
+    OUT=$(HOME="$D/h12" LC_ALL=${RUN% *} "$SH12" "$F.sh" "$T12" 2>&1)
+    case "$OUT" in *"memory-index: 7 chars"*"+import $T12/imp.md: 100 chars"*"$T12): $W12 chars"*"footprint ok"*) ok "R12 진단 블록 = ${W12}자 · import 100자 · 기억 색인 7자 · 등급 없음 ($RUN)" ;; *) no "R12 진단 블록 ($RUN)" "$OUT" ;; esac
+  done
+  printf 'abc\251' > "$T12/.claude/rules/latin1.md"
+  OUT=$(HOME="$D/h12" bash "$F.sh" "$T12" 2>&1); rm -f "$T12/.claude/rules/latin1.md"
+  case "$OUT" in *"footprint ok"*) no "R12 UTF-8 아닌 파일" "$OUT" ;; *"UNMEASURED: $T12/.claude/rules/latin1.md"*"UNMEASURED: 1 file(s)"*) ok "R12 UTF-8 아닌 파일은 이름을 말하고 «ok» 를 거둔다" ;; *) no "R12 UTF-8 아닌 파일" "$OUT" ;; esac
+  OUT=$(HOME="$D/h12" LC_ALL=C bash "$F.bytes.sh" "$T12" 2>/dev/null)
+  case "$OUT" in *"M-tier"*) ok "R12 되돌림: 바이트로 세면 같은 파일이 M-tier" ;; *) no "R12 되돌림" "바이트로 세도 등급이 같다 — 이 픽스처는 단위를 못 가른다: $OUT" ;; esac
+fi
 
 # ── R10 실물: 이 레포 CLAUDE.md ──
 if [ -f "$ROOT/CLAUDE.md" ]; then
