@@ -222,12 +222,37 @@ left_tmp && bad "L19 a stopped load left its temp dir" || ok "L19 a stopped load
 mkdir -p "$T/ttb" "$T/mkshim"; REALMK=$(command -v mktemp)
 printf '#!/bin/bash\nd=$("%s" "$@") || exit 1\nfor i in $(seq 1 100); do [ -s "%s" ] && break; sleep 0.05; done\nkill -TERM "$(cat "%s")"; touch "%s"; printf "%%s\\n" "$d"\n' \
   "$REALMK" "$T/ttb.pid" "$T/ttb.pid" "$T/ttb.hit" > "$T/mkshim/mktemp"; chmod +x "$T/mkshim/mktemp"
-printf '{"source":"startup"}' | TMPDIR="$T/ttb" FH_LOAD_DEADLINE=9 PATH="$T/mkshim:$PATH" HUB_DIR="$HUB" BE_DIR="$BE" bash "$SUBJECT" >/dev/null 2>&1 &
+for opt in +u -u; do   # -u: bash 3.2 fails on an unset `$!`, and the cleanup after it was skipped
+rm -f "$T/ttb.pid" "$T/ttb.hit"
+printf '{"source":"startup"}' | TMPDIR="$T/ttb" FH_LOAD_DEADLINE=9 PATH="$T/mkshim:$PATH" HUB_DIR="$HUB" BE_DIR="$BE" bash $opt "$SUBJECT" >/dev/null 2>&1 &
 lp=$!; echo "$lp" > "$T/ttb.pid"; wait "$lp" 2>/dev/null
 for i in $(seq 1 40); do [ -e "$T/ttb.hit" ] && break; sleep 0.05; done
-if [ ! -e "$T/ttb.hit" ]; then bad "L19b control — the stop was never sent"
-elif [ -n "$(find "$T/ttb" -name 'fhsl.*' -print 2>/dev/null)" ]; then bad "L19b stopped while the temp dir was being made: the dir is left"
-else ok "L19b stopped while the temp dir was being made: nothing is left"; fi
+if [ ! -e "$T/ttb.hit" ]; then bad "L19b ($opt) control — the stop was never sent"
+elif [ -n "$(find "$T/ttb" -name 'fhsl.*' -print 2>/dev/null)" ]; then bad "L19b ($opt) stopped while the temp dir was being made: the dir is left"
+else ok "L19b ($opt) stopped while the temp dir was being made: nothing is left"; fi
+done
+
+# L19c the stop lands between the fork of the body and the handlers of its keeper. The module widens that moment: the keeper
+#   sends the stop itself and waits, the body starts 2 s late; it must be gone when the hook has returned. Red before 2026-12-31: the keeper died alone, the body went on
+#   without it, found the temp dir gone and started a whole load of its own (a new temp dir) — L19 red once in a few CI runs.
+mkdir -p "$T/ttc" "$T/plib"
+cat > "$T/plib/SlowFork.pm" <<'PM'
+package SlowFork;
+BEGIN { *CORE::GLOBAL::fork = sub { my $p = CORE::fork(); return $p unless $ENV{SLOWFORK_PID} && defined $p;
+  if ($p) { open(my $h, "<", $ENV{SLOWFORK_PID}); my $l = <$h>; open($h, ">", "$ENV{SLOWFORK_PID}.body"); print $h "$p\n"; close $h;
+    if (kill "TERM", $l + 0) { open($h, ">", "$ENV{SLOWFORK_PID}.hit") } select(undef, undef, undef, 0.4) }
+  else { select(undef, undef, undef, 2) }
+  $p } }
+1;
+PM
+printf '{"source":"startup"}' > "$T/ttc.in"
+TMPDIR="$T/ttc" FH_LOAD_TMP_ROOTS="$T/ttc" SLOWFORK_PID="$T/ttc.pid" PERL5LIB="$T/plib" PERL5OPT=-MSlowFork GITSLEEP=3 FH_LOAD_DEADLINE=6 \
+  PATH="$SHIM:$PATH" HUB_DIR="$HUB" BE_DIR="$BE" bash -c 'echo $$ > "$SLOWFORK_PID"; exec bash "$1"' _ "$SUBJECT" < "$T/ttc.in" >/dev/null 2>&1 &
+wait $! 2>/dev/null; body=$(cat "$T/ttc.pid.body" 2>/dev/null)
+if [ ! -e "$T/ttc.pid.hit" ] || [ -z "$body" ]; then bad "L19c control — the stop was never sent from between the fork and the handlers"
+elif kill -0 "${body:-0}" 2>/dev/null; then kill -KILL "$body"; bad "L19c stopped between the fork and the handlers: the body went on alone"
+elif [ -n "$(find "$T/ttc" -name 'fhsl.*' -print 2>/dev/null)" ]; then bad "L19c stopped between the fork and the handlers: a temp dir is left"
+else ok "L19c stopped between the fork and the handlers: no body goes on alone, nothing is left"; fi
 
 # L16/L17 busy folders: counted, never silently shortened; handoff/ in full. Closed items stay mapped.
 mkdir -p "$BE/tracks-meta/busy"
