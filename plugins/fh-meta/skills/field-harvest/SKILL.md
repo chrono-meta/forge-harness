@@ -29,7 +29,7 @@ Mode B should not wait for an explicit "session log" phrase when a session is pl
 
 1. A session-close signal is detected — the CLAUDE.md Session Wrap-up chain has begun, **or** the user says a closing phrase ("wrap up", "done", "good work", "end session", "that's it for today").
 2. The current cwd is a **mapped field project** (not the FH hub itself — hub close is owned by harvest-loop / the Session Wrap-up chain).
-3. `git log --since="today"` in that field project returns **1+ commits** by the session author that are **not yet logged** to the hub (cross-check via the detection-skip ledger, item2 below).
+3. `git log --since=midnight` in that field project returns **1+ commits** by the session author that are **not yet logged** to the hub (cross-check via the detection-skip ledger, item2 below).
 
 Proposal format (one line, then wait):
 ```
@@ -164,7 +164,7 @@ When project paths from the original developer environment are not present:
 
 # Mode B: Session Log → Knowledge Hub Sync
 
-Records session work from field projects to the knowledge hub when a session ends. Generates a session markdown file from git history only (no conversation context), then commits to the hub.
+Records session work from field projects to the knowledge hub when a session ends. Generates a session markdown file from git history only (no conversation context), then commits it to the hub on your yes.
 
 ## Step 0-B. Locate Hub Path
 
@@ -205,13 +205,13 @@ Generate from the template in §ModeB-Blocks (Context / Solution / Commits / Nex
 
 ## Step 4-B. Write + Commit to Hub
 
-Write the session file and commit to the hub (bash in §ModeB-Blocks).
+Write the session file, show it, ask once (not when a commit was already asked for), and commit to the hub on a yes (question and bash in §ModeB-Blocks).
 
 > **Push policy**: commit only. Push requires explicit user approval ("push해줘", "push it"). Do not auto-push — consistent with FH PR principle.
 
 ## Step 5-B. Confirmation
 
-Output the confirmation block (file path + commit hash + push offer — format in §ModeB-Blocks).
+Output the confirmation block (file path, then commit hash + push offer, or «not committed» — format in §ModeB-Blocks).
 
 ## Step 5-B.1. UAP Update (Operational Adaptation Loop)
 
@@ -245,15 +245,15 @@ All Steps 0-B ~ 5-B executed                                          — mandat
 + Step 0-B.1 detection-skip ledger applied (already-logged filtered)  — mandatory-pass
 + Session markdown file generated from git log
   (or "all commits already logged" exit)                              — mandatory-pass
-+ Hub commit created (no auto-push)                                   — mandatory-pass
-+ Confirmation output with push offer                                 — mandatory-pass
++ Hub commit created on a yes (no auto-push), or no commit without one  — mandatory-pass
++ Confirmation output: push offer after a commit, else «not committed»  — mandatory-pass
 ```
 
 The harvest-worthiness classification itself (Steps 1–2) is *judged* — its adversarial pairing is
 Step 3.5 `contention-layer` plus the PR-side `asset-placement-gate`; no candidate registers on the
 author's judgment alone.
 
-Verdict: PASS (harvest candidates output and PR created, or 0 candidates confirmed) | CONDITIONAL_PASS (candidates found but PR pending user approval; or Mode B commit created, push pending) | FAIL (contention-layer blocked candidate registration; or hub path not found) | ESCALATE (role collision with existing skill requires human decision)
+Verdict: PASS (harvest candidates output and PR created, or 0 candidates confirmed) | CONDITIONAL_PASS (candidates found but PR pending user approval; or Mode B commit created, push pending; or Mode B file written, commit declined or unanswered) | FAIL (contention-layer blocked candidate registration; or hub path not found) | ESCALATE (role collision with existing skill requires human decision)
 
 **→ Mandatory next: `contention-layer`** — executed as Step 3.5 above (kept here in closed-chain form for chain auditors: run after Step 3 candidate confirmation, before Step 4 PR creation; skip only at 0 candidates).
 

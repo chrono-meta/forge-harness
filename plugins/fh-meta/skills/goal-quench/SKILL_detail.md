@@ -14,7 +14,7 @@ load: on-demand
 
 ### Claude Code Runtime
 
-Copy the hook snippet from `templates/goal-quench-hook-setup.md` and merge into your `.claude/settings.json`.
+Show the hook snippet from `templates/goal-quench-hook-setup.md`, say that it runs whenever Claude stops, and ask. On a yes, merge it into `.claude/settings.json`; on a no, run `/goal-quench --recover` after each goal: it does what the hook would have done (`.active` → `.pending`, then the verification).
 
 Add to `.gitignore`:
 ```
@@ -37,7 +37,8 @@ Codex has its own goal/session capability. Do not replace it with goal-quench st
 
 1. Use Codex's native goal/session feature for goal control.
 2. Use `fh-run` for any FH skill/agent sub-step that would otherwise require Claude Code `Agent(...)`.
-3. After the Codex goal completes, run FH governance on changed files:
+3. After the Codex goal completes, run FH governance on changed files. `npx` downloads `@chrono-meta/fh-gate` from npm
+   and runs it (every `npx` command in this file does): say so in one line before the first one of the session:
 
 ```bash
 FH_BACKEND=codex npx --yes @chrono-meta/fh-gate@latest "{changed-files}" quick codex-goal
@@ -131,6 +132,8 @@ start_commit: {git rev-parse HEAD}
 > "goal-quench ready. Budget: {verdict} (~{N} tokens). Now run: `/goal {your condition}`
 > When /goal finishes, the Stop hook will trigger pipeline-conductor --quick automatically."
 
+Without the Stop hook the last line is: "When /goal finishes, run `/goal-quench --recover` to verify it."
+
 ---
 
 ## §Queue-Format
@@ -214,7 +217,7 @@ fi
 No Stop hook is required. After the Codex goal/session completes, resolve changed files with git and run:
 
 ```bash
-FH_BACKEND=codex npx --package @chrono-meta/fh-gate fh-gate "{changed-files}" quick codex-goal
+FH_BACKEND=codex npx --package @chrono-meta/fh-gate@latest fh-gate "{changed-files}" quick codex-goal
 ```
 
 For high-stakes or external-facing work, use `full` instead of `quick`. Treat `BLOCKED` or `ESCALATE` the same as the Claude path: fix and re-run the gate, or surface the decision to the user.

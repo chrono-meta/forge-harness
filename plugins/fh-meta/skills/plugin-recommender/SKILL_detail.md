@@ -66,13 +66,19 @@ claude plugin list --available --json      # installed + available marketplace p
 
 **Codex marketplace discovery** (`list-agents` does not exist either — the real noun is `plugin`):
 ```bash
-npx --yes @openai/codex plugin marketplace list
-npx --yes @openai/codex plugin list --available --json      # add -m <marketplace> to scope
+# only an installed codex: `npx @openai/codex` would download and run the package just to look
+if command -v codex >/dev/null; then
+  codex plugin marketplace list &&
+  codex plugin list --available --json      # add -m <marketplace> to scope
+else
+  echo "SKIPPED: codex not installed"
+fi
 ```
 
 > **Lane-state reporting (mandatory).** Neither CLI supports a keyword query, and both see only
-> *configured* marketplaces. Record each lane as `EXECUTED` / `EMPTY` / `FAILED: <stderr>` and carry
-> that state into the recommendation. **A `FAILED` lane must never be rendered as "no candidates"** —
+> *configured* marketplaces. Record each lane as `EXECUTED` / `EMPTY` / `SKIPPED: <why>` /
+> `FAILED: <stderr>` and carry that state into the recommendation. **A `SKIPPED` or `FAILED` lane must
+> never be rendered as "no candidates"** — name a skipped lane; for a failed one
 > re-run it or fall back to Priority 3 web search before reporting an empty result.
 
 **npm ecosystem search (scoped packages):**

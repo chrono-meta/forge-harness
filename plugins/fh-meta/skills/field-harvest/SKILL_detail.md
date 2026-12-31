@@ -125,7 +125,7 @@ Bind the three paths from earlier Mode B steps: `HUB_PATH` = the hub root from S
 # then filter today's field commits against them.
 LOGGED=$(grep -rhoE '\b[0-9a-f]{7,40}\b' "$HUB_PATH/tracks/$TRACK/" 2>/dev/null | sort -u)
 
-git -C "$FIELD_PATH" log --oneline --since="today" --no-merges \
+git -C "$FIELD_PATH" log --oneline --since=midnight --no-merges \
   --author="$(git -C "$FIELD_PATH" config user.name)" \
 | while read -r hash rest; do
     # skip if this hash is already logged in any hub session file
@@ -138,8 +138,9 @@ git -C "$FIELD_PATH" log --oneline --since="today" --no-merges \
 
 ```bash
 cd <field-project-path>
+# midnight, not "today": git reads "today" as this very minute, and nothing is found
 # raw scan — then pass through the Step 0-B.1 skip ledger before use
-git log --oneline --since="today" --no-merges --author="$(git config user.name)"
+git log --oneline --since=midnight --no-merges --author="$(git config user.name)"
 git status --short  # uncommitted changes
 ```
 
@@ -174,13 +175,15 @@ Filename: `session_YYYY_MM_DD_<slug>.md`
 
 ### Step 4-B — Hub commit bash
 
-```bash
-cd <hub-path>
-# Write session file
-git add tracks/<track>/session_$(date +%Y_%m_%d)_<slug>.md
-git commit -m "session: <title> (<project> <date>)
+Write the session file, then show its path and the commit message and ask once: "Commit this to the hub? [y/n]".
+Skip the question only when the user already asked for a commit in this conversation ("session log" alone asks for
+the file, not for a commit). On "n", or with nobody to answer, leave the file uncommitted and say so.
 
-Co-Authored-By: Claude <noreply@anthropic.com>"
+```bash
+FILE="tracks/$TRACK/session_YYYY_MM_DD_slug.md"   # the file just written; naming it in the commit keeps out whatever else is staged
+git -C "$HUB_PATH" add -- "$FILE" && git -C "$HUB_PATH" commit -m "session: <title> (<project> <date>)
+
+Co-Authored-By: Claude <noreply@anthropic.com>" -- "$FILE"
 ```
 
 ### Step 5-B — Confirmation format
@@ -188,5 +191,5 @@ Co-Authored-By: Claude <noreply@anthropic.com>"
 ```
 ✅ Session logged to knowledge hub
 📝 tracks/<track>/session_YYYY_MM_DD_<slug>.md
-🔀 Commit: <hash> — push? (y/n)
+🔀 Commit: <hash> — push? (y/n)      ← or: "Not committed — the file is in the working tree"
 ```
