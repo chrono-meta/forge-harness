@@ -47,6 +47,7 @@ fi
 # The program is a heredoc fed straight to python3, NOT inside $( ): bash 3.2 (macOS /bin/bash)
 # mis-parses quotes inside a heredoc nested in command substitution (measured: a «'"\''» in the
 # Python broke the whole script with «unexpected EOF»).
+_tmp=""; trap '[ -z "$_tmp" ] || rm -f "$_tmp" "$_tmp.err"' EXIT   # set first: hooks stop this script at 10 s
 _tmp=$(mktemp "${TMPDIR:-/tmp}/retro_age.XXXXXX") || { echo "ⓘ [retro] 임시 파일을 못 만들었다 — 회고 나이 UNMEASURED"; exit 0; }
 # stdout and stderr go to separate files: a Python warning on stderr must not become part of the
 # answer (measured: a DeprecationWarning broke the --status parse in all four S lanes).
@@ -145,7 +146,7 @@ if days >= 2:
     print('ⓘ [retro] close_retro 가 granted 인데 마지막 회고 신호가 %d일 전이다 (%s)%s%s' % (days, best[1], extra, tail))
 PY
 _rc=$?
-_out=$(cat "$_tmp" 2>/dev/null); _err=$(tail -n1 "$_tmp.err" 2>/dev/null); rm -f "$_tmp" "$_tmp.err"
+_out=$(cat "$_tmp" 2>/dev/null); _err=$(tail -n1 "$_tmp.err" 2>/dev/null)
 # A crash must not read as «retro is fresh»: silence is this alarm's «all good», so an error says so.
 if [ "$_rc" -ne 0 ]; then
   echo "ⓘ [retro] 회고 나이 검사가 실패했다(rc=$_rc) — UNMEASURED, 신선하다는 뜻이 아니다: $(printf '%s' "$_err" | cut -c1-120)"

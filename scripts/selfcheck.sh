@@ -1228,6 +1228,8 @@ for _pair in \
   "scripts/state_claim_recheck_hook.sh|scripts/test_state_claim_recheck_lanes.sh" \
   "scripts/governor_landing_check.py|scripts/test_governor_landing_check_lanes.sh" \
   "scripts/selfdev_loop.sh|scripts/test_selfdev_loop_lanes.sh" \
+  `# 멈추면 자식도 멈춘다(2027-01-01). 스크립트 여섯을 한 스위트가 잰다 — 배포본에 없는 것이 섞여 있어 레포에서만 돈다.` \
+  "scripts/selfdev_loop.sh|scripts/test_stop_leaves_nothing_lanes.sh" \
   "scripts/release_compare.sh|scripts/test_release_compare_lanes.sh" \
   "scripts/selfdev_push_note.sh|scripts/test_selfdev_push_note_lanes.sh" \
   "scripts/lane_gap_hint.py|scripts/test_lane_gap_hint_lanes.sh" \

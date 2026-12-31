@@ -65,6 +65,9 @@ shift 2
 # around it introduced two S-grade defects the original bug did not have.
 : > "$OUT" || { echo "SIDECAR_VERDICT=OUTFILE_UNWRITABLE path=$OUT" >&2; exit 2; }
 set -m   # own process group per child, so the TIMEOUT kill can reach grandchildren
+# Told to stop, take the child along: it is usually a paid model call, and with its own process group it
+# outlived this wrapper (measured 2027-01-01). No verdict line is printed then — the caller stopped us.
+trap 'for _p in $(jobs -pr); do kill -- -"$_p" 2>/dev/null; done' EXIT
 if [ -t 0 ]; then
   # On a controlling tty, a child that READS stdin raises SIGTTIN and stops the whole process
   # group — the wrapper with it — so the budget never fires and no verdict is emitted (measured:
@@ -110,6 +113,7 @@ while kill -0 "$PID" 2>/dev/null; do
     echo "  the process is STILL RUNNING — this is not 'no output'. Raise the budget if it needs longer." >&2
     # Kill the GROUP. `kill "$PID"` reaches only the direct child, so `sh -c 'sleep N & wait'`
     # left a live grandchild behind while the lane stayed green (measured wave 4).
+    trap - EXIT   # one TERM is enough: a child that is cleaning up must not get a second one
     kill -- -"$PID" 2>/dev/null || kill "$PID" 2>/dev/null
     exit 1
   fi

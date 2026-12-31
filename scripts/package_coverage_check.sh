@@ -102,6 +102,7 @@ ACCEPTED_ABSENT=(
   "scripts/selfdev_queue.py"
   "scripts/test_selfdev_queue_lanes.sh"
   "scripts/test_selfdev_loop_lanes.sh"
+  "scripts/test_stop_leaves_nothing_lanes.sh"   # needs six subjects, two of which do not ship
   # 2026-11-25 — release_compare.sh (stage 1: the published tarball's fingerprint vs the registry and the tag). A maintainer
   #    tool run after this repo's own tag push; a consumer install has no tags of ours to pair with.
   "scripts/release_compare.sh"

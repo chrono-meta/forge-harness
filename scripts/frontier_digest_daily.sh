@@ -490,8 +490,11 @@ POLL_SECS="${FD_POLL_SECS:-30}"
 # trap 은 **로그 후 재발사** — trap-without-exit 는 신호를 삼켜 러너가 TERM 을 무시하고
 # 최대 ~110분 더 돈다(challenger B-1 실측: TERM 2발 무시, Attempt 3 완주). 재발사 전에
 # lock 을 직접 정리한다(재발사된 TERM 은 기본 핸들러라 EXIT trap 을 안 태울 수 있음).
-trap 'echo "[$(date "+%Y-%m-%d %H:%M:%S")] SIGNAL: runner received TERM — launchd reclaim? (hypothesis-b evidence)" >> "$LOG_FILE"; rmdir "$LOCK_DIR" 2>/dev/null; trap - TERM; kill -TERM $$' TERM
-trap 'echo "[$(date "+%Y-%m-%d %H:%M:%S")] SIGNAL: runner received INT/HUP" >> "$LOG_FILE"; rmdir "$LOCK_DIR" 2>/dev/null; trap - INT HUP; kill -INT $$' INT HUP
+# 신호로 끝날 때 뒤에서 도는 claude 도 데려간다 — 안 그러면 lock 이 풀린 채 혼자 계속 돈다(실측 2027-01-01).
+# `jobs -pr` = 지금 이 셸의 살아 있는 백그라운드 잡. pid 변수가 아직 비었거나 낡은 경우가 없다.
+_stop_jobs() { local _p; for _p in $(jobs -pr); do pkill -P "$_p" 2>/dev/null; kill "$_p" 2>/dev/null; done; }
+trap '_stop_jobs; echo "[$(date "+%Y-%m-%d %H:%M:%S")] SIGNAL: runner received TERM — launchd reclaim? (hypothesis-b evidence)" >> "$LOG_FILE"; rmdir "$LOCK_DIR" 2>/dev/null; trap - TERM; kill -TERM $$' TERM
+trap '_stop_jobs; echo "[$(date "+%Y-%m-%d %H:%M:%S")] SIGNAL: runner received INT/HUP" >> "$LOG_FILE"; rmdir "$LOCK_DIR" 2>/dev/null; trap - INT HUP; kill -INT $$' INT HUP
 
 # 인터럽터블 sleep — foreground sleep 은 끝나야 trap 이 돌아 신호 수신이 sleep 잔여시간만큼
 # 늦는다(challenger B-1: launchd 의 TERM→~20s→KILL 창에서 backoff 600s 기준 기록 확률 ~3%).

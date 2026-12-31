@@ -205,12 +205,17 @@ echo "  ① $N branch path(s) compared"
 
 # ── ② rerun on the merged tree, in a throwaway detached worktree (never touches the caller's HEAD)
 WT=$(mktemp -d "${TMPDIR:-/tmp}/post-squash-XXXXXX"); rmdir "$WT"
+# The cleanup is set BEFORE the add: a stop in between left the worktree registered (measured 2027-01-01).
+# During the add a TERM or INT waits for git to finish, so the cleanup never races the add; after it a stop acts at once.
+_cleanup() { [ "$KEEP" -eq 1 ] && { echo "  (kept worktree: $WT)"; return; }; G worktree remove --force "$WT" >/dev/null 2>&1 || true; }
+trap _cleanup EXIT
+trap 'exit 143' TERM; trap 'exit 130' INT
 if ! G worktree add --detach -q "$WT" "$MERGE_C" >/dev/null 2>&1; then
+  KEEP=0   # nothing was created, so nothing is kept
   echo "🟥 HARNESS-ERROR: could not create a worktree at ${MERGE_C:0:10} — ② not run, not passed" >&2
   exit 4
 fi
-_cleanup() { [ "$KEEP" -eq 1 ] && { echo "  (kept worktree: $WT)"; return; }; G worktree remove --force "$WT" >/dev/null 2>&1 || true; }
-trap _cleanup EXIT
+trap - TERM INT
 
 echo "  ② rerun in merged tree: $RERUN"
 OUT=$(cd "$WT" && bash -c "$RERUN" 2>&1); RC=$?
