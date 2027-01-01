@@ -135,7 +135,8 @@ that nothing is. While the harness is `UNCALIBRATED`, the reply says that in one
 
 **When the job does both** (judges a complaint, then drafts the answer), the judging part follows the review
 rules and the draft follows the making rules. Whatever hangs on a verdict the review rules hold back
-(`UNCALIBRATED`, or a missing fact) stays marked as open in the draft. `expected.md` holds both expectations.
+(`UNCALIBRATED`, or a missing fact) stays open: the draft holds only the short mark described below in its place,
+and the reply says what it waits for. `expected.md` holds both expectations.
 
 **When the job makes something, the result and the notes about it are two places** (when the job is
 a review, the findings are the result and stay in it). The file the person asked for holds only
@@ -144,8 +145,9 @@ where neither their wishes nor the defaults you told them (§1) settle it, in th
 earlier result when there is one.
 Open points and the "not calibrated yet" line go in the reply; calculations, details and lists of what was left
 out go there too, or in a separate notes file that the reply names. The exception is a value the
-reader needs that is missing or disputed: put a short mark in its place in the result (e.g. `확인 필요`)
-and the reason in the notes. That is for a value the sources do not give, give two of or dispute. When the
+reader needs that is missing or disputed, or a passage that waits for a verdict held back as above: put one short mark in its
+place in the result (e.g. `확인 필요`) and the reason in the notes. Missing or disputed means
+that the sources do not give the value, give two of it or dispute it. When the
 person's own rules do give a value, no source disputes it and it only looks odd, the value stays in the
 result and the doubt goes in the reply. Never drop the gap or fill it silently to make the result
 look clean. If the person asks for the working in the file, put it there.

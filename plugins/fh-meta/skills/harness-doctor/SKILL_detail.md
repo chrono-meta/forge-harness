@@ -139,7 +139,7 @@ find .claude/rules/ -name "*.md" -mtime +90 2>/dev/null \
 
 ```bash
 [ -f ".claude/settings.json" ] \
-  && python3 -c "import json,sys; json.load(open('.claude/settings.json'))" 2>/dev/null \
+  && python3 -I -X utf8 -c "import json,sys; json.load(open('.claude/settings.json'))" 2>/dev/null \
   && echo "OK: settings.json valid" \
   || echo "BROKEN: settings.json syntax error"
 ```
@@ -150,7 +150,7 @@ find .claude/rules/ -name "*.md" -mtime +90 2>/dev/null \
 if [ -f ".claude/settings.json" ]; then
   # An unreadable file, an unknown shape or a missing python3 is not 'no hooks' (2026-12-31: this block
   # expected an old list shape, crashed on the current one, and the error was sent to /dev/null).
-  hook_list=$(python3 -c "
+  hook_list=$(python3 -I -X utf8 -c "
 import json
 hooks = json.load(open('.claude/settings.json', encoding='utf-8')).get('hooks', {})
 rows = []
