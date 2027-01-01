@@ -59,6 +59,15 @@ which sends the next session to test the grader on a known pair instead of eithe
 or quietly closing it. This is a line in the report, not a gate: no hook checks it. Prior art:
 «explain the number» in pstack (`cursor/plugins`).
 
+When two variants are compared, sample size is one of these bounds. reps ≥ 3 (item #2) is a floor
+for seeing whether one verdict flips; it is not a run count sized to separate two variants by a small
+margin. One outside audit of coding agents puts a number on that: «on about 100 tasks, telling two
+harness variants apart by 3 points takes 12 to 15 runs each» (arXiv:2612.47484, «Same Agent, Same
+Task, Different Outcome», abstract read 2027-01-02). So a small A/B gap measured at reps = 3 is reported with its
+sample size as the bound, and with the smallest difference that N could have detected, the way
+`scripts/ablation_verdict.py` prints its minimum detectable drop. It is never reported as «no
+difference».
+
 ## Done When
 
 - The checklist enumerates all five failure modes, each with its countermeasure.
