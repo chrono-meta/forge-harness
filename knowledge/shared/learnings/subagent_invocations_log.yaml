@@ -6158,3 +6158,8 @@
   agent: general-purpose (sonnet) ×23 · general-purpose (haiku) ×1
   purpose: "independence — templates/harness_birth_core.md, no overall verdict for a job that makes something: 15 blind builds in temp folders (4 making, 7 reviewing, 2 judging and drafting on the new text or its drafts; 2 reviewing on the text on main) + 8 blind month jobs in those folders + 1 context-free soul restatement (haiku)"
   dispatch: "background; standing request 2026-11-11 → 2027-02-11; own folder only, not told what was compared; the calibration line was read from the files, not from the replies"
+- date: 2027-01-02
+  session: selfdev-2027-01-02
+  agent: general-purpose (sonnet) ×2 · web-fetch ×1
+  purpose: "independence — measurement-integrity-checklist «sample size as a bound» (digest candidate 2027-01-01 #3): 1 context-free soul restatement (success GUESS — source unnamed, rewritten; never-do RESTATABLE) + 1 blind sim on a /tmp copy of the edited file (it reported the 3-point gap with sample size as the bound and «not no difference», quoting the new lines; one arm, no control → UNCALIBRATED); context — web-fetch read the arXiv:2612.47484 abstract to check the quoted sentence"
+  dispatch: "foreground except the soul read; cross-family = local gpt-oss:20b via ollama on this machine (3 findings: 2 fixed, 1 rejected); codex absent, agy refused by its guard, residency scan fail-closed in the clean clone"
