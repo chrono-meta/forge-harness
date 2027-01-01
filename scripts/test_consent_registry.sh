@@ -30,10 +30,19 @@ ok()  { printf '  ✅ %s\n' "$1"; pass=$((pass+1)); }
 bad() { printf '  ❌ %s\n' "$1"; fail=$((fail+1)); }
 TD="$(mktemp -d)"; trap 'rm -rf "$TD"' EXIT
 
+# A live grant in a fixture is dated from today. A fixed «expires: 2026-12-31» turned 22 good lanes red on
+# 2027-01-01, in CI and in every installed copy. An unreplaced @WORD@ is not YAML, so a miss is loud.
+read -r GRANTED LATER < <(python3 -I -c 'import datetime as d; t=d.date.today(); print(t-d.timedelta(30), t+d.timedelta(180))')
+[ -n "${LATER:-}" ] || { echo "FAIL: no date for the fixtures (python3)"; exit 1; }
+chk() {
+  if [ -f "$TD/u.md" ]; then sed -e "s/@GRANTED@/$GRANTED/g" -e "s/@LATER@/$LATER/g" "$TD/u.md" > "$TD/u.dated" && cat "$TD/u.dated" > "$TD/u.md"; fi
+  bash "$CHK" "$@"
+}
+
 # want_rc: expected exit. want_rule: a rule id that must appear in the output ("" = don't care).
 lane() {
   local desc="$1" want_rc="$2" want_rule="$3"
-  bash "$CHK" "$TD/r.yaml" "$TD/u.md" >"$TD/o" 2>&1
+  chk "$TD/r.yaml" "$TD/u.md" >"$TD/o" 2>&1
   local rc=$?
   if [ "$rc" -ne "$want_rc" ]; then
     bad "$desc — exit $rc, expected $want_rc"; sed 's/^/     /' "$TD/o"; return
@@ -56,7 +65,7 @@ mkuap_raw() { printf '%s\n' "$1" > "$TD/u.md"; }
 
 mkreg "$OKCLASS"
 mkuap 'standing_consent:
-  ok: {owner: o, mode: m, sinks: [], granted: 2026-07-29, expires: 2026-12-31, effects: [read], target: t}'
+  ok: {owner: o, mode: m, sinks: [], granted: @GRANTED@, expires: @LATER@, effects: [read], target: t}'
 lane "N1 a well-formed registry + eligible unexpired scoped grant passes" 0 ""
 
 mkuap 'standing_consent:
@@ -77,7 +86,7 @@ lane "P2 taint — a class that FEEDS an irreversible sink cannot be promotable"
 
 mkreg "$OKCLASS"
 mkuap 'standing_consent:
-  ghost: {owner: o, mode: m, sinks: [], granted: 2026-07-29, expires: 2026-12-31, effects: [read], target: t}'
+  ghost: {owner: o, mode: m, sinks: [], granted: @GRANTED@, expires: @LATER@, effects: [read], target: t}'
 lane "P3 a grant on an unregistered class is refused (unregistered == unknown)" 1 "R3"
 
 mkuap 'standing_consent:
@@ -85,19 +94,19 @@ mkuap 'standing_consent:
 lane "P4 an expired lease does not keep running" 1 "R5"
 
 mkuap 'standing_consent:
-  ok: {owner: o, mode: m, sinks: [], granted: 2026-07-29, expires: 2026-12-31}'
+  ok: {owner: o, mode: m, sinks: [], granted: @GRANTED@, expires: @LATER@}'
 lane "P5 a grant with no recorded scope has no re-validation baseline" 1 "R6"
 
 # P6-P8 are the round-3 fail-opens. Each of these PASSED before the fix.
 mkreg '  - {name: q, owner: o, mode: m, target: t, capabilities: [read], sinks: [], feeds: [], promotion_eligible: "false"}'
 mkuap 'standing_consent:
-  q: {owner: o, mode: m, sinks: [], granted: 2026-07-29, expires: 2026-12-31, effects: [read], target: t}'
+  q: {owner: o, mode: m, sinks: [], granted: @GRANTED@, expires: @LATER@, effects: [read], target: t}'
 lane "P6 quoted \"false\" is rejected as a type error, not read as truthy" 1 "R1-b"
 
 mkreg '  - {name: d, owner: o, mode: m, target: t, capabilities: [read], sinks: [go-public], feeds: [], promotion_eligible: false}
   - {name: d, owner: o, mode: m, target: t, capabilities: [read], sinks: [], feeds: [], promotion_eligible: true}'
 mkuap 'standing_consent:
-  d: {owner: o, mode: m, sinks: [], granted: 2026-07-29, expires: 2026-12-31, effects: [read], target: t}'
+  d: {owner: o, mode: m, sinks: [], granted: @GRANTED@, expires: @LATER@, effects: [read], target: t}'
 lane "P7 a duplicate class name cannot launder an ineligible class" 1 "R1-c"
 
 mkreg "$OKCLASS"
@@ -116,12 +125,12 @@ standing_consent:
 lane "P10 an early empty consent block cannot shadow a later grant (first-match)" 1 "R3"
 
 mkuap 'standing_consent:
-  ok: {owner: o, mode: m, sinks: [], state: "revoked ", granted: 2026-07-29, expires: 2026-12-31, effects: [read], target: t}'
+  ok: {owner: o, mode: m, sinks: [], state: "revoked ", granted: @GRANTED@, expires: @LATER@, effects: [read], target: t}'
 # ASSERTION REWRITTEN 2026-07-31 (F4-b). This lane read the VERDICT out of prose ("0 active grant")
 # through a pipe, which is both the grep-a-prose-verdict pattern this repo has a memory entry
 # against and — via the pipe — a read of grep's status, not the checker's. It now asserts the typed
 # channel: a normalized `revoked ` leaves zero active grants, which is exit 3, not 0 and not 1.
-bash "$CHK" "$TD/r.yaml" "$TD/u.md" >"$TD/o" 2>&1; rc=$?
+chk "$TD/r.yaml" "$TD/u.md" >"$TD/o" 2>&1; rc=$?
 if [ "$rc" -eq 3 ] && grep -q "NONE of them an active grant" "$TD/o"; then
   ok "P11 a mapping non-grant state is normalized like the scalar one (no divergent normalizer)"
 else
@@ -165,7 +174,7 @@ lane "P13-b a space-before-colon BLOCK form is parsed and its grant validated" 1
 # So the belief was false, and a regex that approximates the YAML spec had been quietly ratifying a
 # document the spec rejects. Handing the region to the real loader replaces a guess with an answer —
 # a malformed document is now BROKEN (fail-closed), not silently accepted as equivalent.
-mkuap "$(printf 'standing_consent\t: {ok: {owner: o, mode: m, sinks: [], granted: 2026-07-29, expires: 2026-12-31, effects: [read], target: t}}')"
+mkuap "$(printf 'standing_consent\t: {ok: {owner: o, mode: m, sinks: [], granted: @GRANTED@, expires: @LATER@, effects: [read], target: t}}')"
 lane "N3 a tab-before-colon key is invalid YAML and fails closed (loader, not regex, decides)" 1 "R3"
 
 # P14 — round-7 fail-open: R6 presence-checked `effects`/`target` but never typed them, while the
@@ -173,15 +182,15 @@ lane "N3 a tab-before-colon key is invalid YAML and fails closed (loader, not re
 # a MISSING field was caught; a type-wrong one passed.
 mkreg "$OKCLASS"
 mkuap 'standing_consent:
-  ok: {owner: o, mode: m, sinks: [], granted: 2026-07-29, expires: 2026-12-31, effects: true, target: 123}'
+  ok: {owner: o, mode: m, sinks: [], granted: @GRANTED@, expires: @LATER@, effects: true, target: 123}'
 lane "P14 a type-wrong grant scope is rejected, not counted as recorded" 1 "R6"
 
 mkuap 'standing_consent:
-  ok: {owner: o, mode: m, sinks: [], granted: 2026-07-29, expires: 2026-12-31, effects: "read", target: "  "}'
+  ok: {owner: o, mode: m, sinks: [], granted: @GRANTED@, expires: @LATER@, effects: "read", target: "  "}'
 lane "P14-b a scalar effects / whitespace-only target is rejected" 1 "R6"
 
 mkuap 'standing_consent:
-  ok: {owner: o, mode: m, sinks: [], granted: 2026-07-29, expires: 2026-12-31, effects: [], target: t}'
+  ok: {owner: o, mode: m, sinks: [], granted: @GRANTED@, expires: @LATER@, effects: [], target: t}'
 lane "P14-c an EMPTY effects list is not a baseline" 1 "R6"
 
 # H1-H9 — round-8 exhaustive field audit found NINE remaining holes in one pass, after four rounds
@@ -207,26 +216,26 @@ lane "H3 an unreadable sink item is UNDECLARED, not an empty sink list" 1 "R1-b"
 
 mkreg "$OKCLASS"
 mkuap 'standing_consent:
-  ok: {owner: o, mode: m, sinks: [], expires: 2026-12-31, effects: [read], target: t}'
+  ok: {owner: o, mode: m, sinks: [], expires: @LATER@, effects: [read], target: t}'
 lane "H5 a grant with no \`granted\` date cannot be audited" 1 "R5"
 mkuap 'standing_consent:
-  ok: {owner: o, mode: m, sinks: [], granted: 2026-07-29, expires: 29991231, effects: [read], target: t}'
+  ok: {owner: o, mode: m, sinks: [], granted: @GRANTED@, expires: 29991231, effects: [read], target: t}'
 lane "H7 a non-ISO integer expiry is not a date" 1 "R5"
 mkuap 'standing_consent:
-  ok: {owner: o, mode: m, sinks: [], granted: 2026-07-29, expires: 9999-12-31, effects: [read], target: t}'
+  ok: {owner: o, mode: m, sinks: [], granted: @GRANTED@, expires: 9999-12-31, effects: [read], target: t}'
 lane "H7-b an unbounded lease is a transfer wearing a lease's clothes" 1 "R5"
 mkuap 'standing_consent:
-  ok: {owner: o, mode: m, sinks: [], state: revokedd, granted: 2026-07-29, expires: 2026-12-31, effects: [read], target: t}'
+  ok: {owner: o, mode: m, sinks: [], state: revokedd, granted: @GRANTED@, expires: @LATER@, effects: [read], target: t}'
 lane "H6 a typo'\''d state fails closed instead of passing as active" 1 "R3"
 mkuap 'standing_consent:
-  ok: {owner: o, mode: m, sinks: [], granted: 2026-07-29, expires: 2026-12-31, effects: [repo-mutation], target: t}'
+  ok: {owner: o, mode: m, sinks: [], granted: @GRANTED@, expires: @LATER@, effects: [repo-mutation], target: t}'
 lane "H8 a grant wider than its registered capabilities is refused" 1 "R7"
 mkuap 'standing_consent:
-  ok: {owner: o, mode: m, sinks: [], granted: 2026-07-29, expires: 2026-12-31, effects: [read], target: everything}'
+  ok: {owner: o, mode: m, sinks: [], granted: @GRANTED@, expires: @LATER@, effects: [read], target: everything}'
 lane "H8-b grant/class target drift is refused" 1 "R7"
 mkuap 'standing_consent:
-  ok: {owner: o, mode: m, sinks: [], granted: 2026-07-29, expires: 2020-01-01, effects: [read], target: t}
-  ok: {owner: o, mode: m, sinks: [], granted: 2026-07-29, expires: 2026-12-31, effects: [read], target: t}'
+  ok: {owner: o, mode: m, sinks: [], granted: @GRANTED@, expires: 2020-01-01, effects: [read], target: t}
+  ok: {owner: o, mode: m, sinks: [], granted: @GRANTED@, expires: @LATER@, effects: [read], target: t}'
 lane "H9 duplicate YAML keys are rejected, not resolved last-wins" 1 ""
 
 # H4 had a fix but NO lane — the mutation sweep caught that (disabling it failed zero lanes).
@@ -235,8 +244,8 @@ lane "H9 duplicate YAML keys are rejected, not resolved last-wins" 1 ""
 # still exits 1 via "not in the registry", so a rule-id assertion passed either way and the mutation
 # sweep caught zero lanes. A lane that cannot separate two paths is not measuring the one it names.
 mkuap 'standing_consent:
-  123: {owner: o, mode: m, sinks: [], granted: 2026-07-29, expires: 2026-12-31, effects: [read], target: t}'
-bash "$CHK" "$TD/r.yaml" "$TD/u.md" >"$TD/o" 2>&1
+  123: {owner: o, mode: m, sinks: [], granted: @GRANTED@, expires: @LATER@, effects: [read], target: t}'
+chk "$TD/r.yaml" "$TD/u.md" >"$TD/o" 2>&1
 if [ $? -eq 1 ] && grep -q 'grant key 123 must be a non-blank string' "$TD/o"; then
   ok "H4 a non-string grant key is refused AS A TYPE ERROR (not merely as unregistered)"
 else
@@ -254,7 +263,7 @@ lane "P9 a scalar where a list is required is a type error" 1 "R1-b"
 # up as a lane change rather than being rediscovered from scratch — and so nobody reads the 40/40
 # as "no known over-block".
 mkreg "$OKCLASS"
-mkuap 'defaults: &d {ok: {owner: o, mode: m, sinks: [], granted: 2026-07-29, expires: 2026-12-31, effects: [read], target: t}}
+mkuap 'defaults: &d {ok: {owner: o, mode: m, sinks: [], granted: @GRANTED@, expires: @LATER@, effects: [read], target: t}}
 standing_consent:
   <<: *d'
 # N4 REMOVED 2026-07-31 — it called ok() in BOTH branches, so it passed on every possible exit code
@@ -298,7 +307,7 @@ lane "D1-d a missing UAP is UNMEASURED (3) — no grants is not a verified pass"
 # return the same code again, the channel has collapsed back into prose.
 mkreg "$OKCLASS"
 mkuap 'standing_consent:
-  ok: {owner: o, mode: m, sinks: [], granted: 2026-07-29, expires: 2026-12-31, effects: [read], target: t}'
+  ok: {owner: o, mode: m, sinks: [], granted: @GRANTED@, expires: @LATER@, effects: [read], target: t}'
 lane "D1-e 0 still means VERIFIED, and only that" 0 ""
 
 printf 'classes: [ {name: broken\n' > "$TD/r.yaml"
@@ -317,7 +326,7 @@ lane "D2 an unparseable registry fails closed (cannot decide == not allowed)" 1 
 # through — which is exactly why the doctrine calls local tier evidence-of and never terminal.
 mkreg '  - {name: rewrite, owner: o, mode: m, target: t, capabilities: [history-rewrite], sinks: [], feeds: [], promotion_eligible: true}'
 mkuap 'standing_consent:
-  rewrite: {owner: o, mode: m, sinks: [], granted: 2026-07-29, expires: 2026-12-31, effects: [history-rewrite], target: t}'
+  rewrite: {owner: o, mode: m, sinks: [], granted: @GRANTED@, expires: @LATER@, effects: [history-rewrite], target: t}'
 lane "R9-1 a declared irreversible CAPABILITY is not promotable, empty sinks or not" 1 "R2-b"
 
 # The same class WITHOUT the promotion claim is fine: declaring an irreversible capability is not
@@ -339,7 +348,7 @@ lane "R9-1c an \`unknown\` capability is not promotable either" 1 "R2-b"
 # sinks is the N1 shape and must stay passing. If this lane ever flips, the fix went too wide.
 mkreg "$OKCLASS"
 mkuap 'standing_consent:
-  ok: {owner: o, mode: m, sinks: [], granted: 2026-07-29, expires: 2026-12-31, effects: [read], target: t}'
+  ok: {owner: o, mode: m, sinks: [], granted: @GRANTED@, expires: @LATER@, effects: [read], target: t}'
 lane "R9-1d a reversible capability with empty sinks still passes (anti-over-block)" 0 ""
 
 # R9-1e — the SAME field must be normalised the SAME way by every rule that reads it. R7 compares
@@ -358,7 +367,7 @@ lane "R9-1e whitespace around an irreversible capability does not evade R2-b" 1 
 # status truthy?" when the question is "is the REGISTRY broken?". With no grants to join the answer
 # is now 3 (UNMEASURED), which is a correct verdict about the grants and says nothing bad about the
 # registry. 1 is the only code that means the shipped example is invalid.
-bash "$CHK" "$ROOT/templates/consent_classes.yaml.example" /dev/null >"$TD/o" 2>&1; rc=$?
+chk "$ROOT/templates/consent_classes.yaml.example" /dev/null >"$TD/o" 2>&1; rc=$?
 if [ "$rc" -ne 1 ]; then
   ok "S1 the shipped templates/consent_classes.yaml.example validates (exit $rc, not BROKEN)"
 else
@@ -370,7 +379,7 @@ fi
 # These lanes test the machine-region boundary itself, not grant semantics, so they write the UAP
 # byte-exact via mkuap_raw instead of going through the frontmatter-wrapping helper.
 mkreg "$OKCLASS"
-GRANT='  ok: {owner: o, mode: m, sinks: [], granted: 2026-07-29, expires: 2026-12-31, effects: [read], target: t}'
+GRANT='  ok: {owner: o, mode: m, sinks: [], granted: @GRANTED@, expires: @LATER@, effects: [read], target: t}'
 
 # F1/F2 are the two false-clean shapes, and they are the reason this section exists. A grant that
 # sits where no parser reads it must never report as "nothing granted" — an unread grant is not an
@@ -392,12 +401,12 @@ lane "F3 no frontmatter and no grant mentioned is nothing granted (3, not a fail
 # F4 pins the OVER-BLOCK THIS CHANGE RETIRES. Under the slicer a merge-key grant was refused because
 # the anchor lived outside the extracted fragment; the fragment is now the whole document, so
 # ordinary DRY YAML resolves. Over-blocking was a defect of the same weight as a fail-open.
-mkuap_raw "$(printf -- '---\ndefaults: &d {owner: o, mode: m, sinks: [], granted: 2026-07-29, expires: 2026-12-31, effects: [read], target: t}\nstanding_consent:\n  ok:\n    <<: *d\n---\n')"
+mkuap_raw "$(printf -- '---\ndefaults: &d {owner: o, mode: m, sinks: [], granted: @GRANTED@, expires: @LATER@, effects: [read], target: t}\nstanding_consent:\n  ok:\n    <<: *d\n---\n')"
 lane "F4 a merge-key/anchor grant now resolves (the measured over-block is retired)" 0 ""
 
 # F5 — duplicate keys stay rejected on this side too. safe_load is last-wins, so an expired grant
 # followed by a future one would silently keep the future one.
-mkuap_raw "$(printf -- '---\nstanding_consent:\n  ok: {owner: o, mode: m, sinks: [], granted: 2026-01-01, expires: 2020-01-01, effects: [read], target: t}\n  ok: {granted: 2026-07-29, expires: 2026-12-31, effects: [read], target: t}\n---\n')"
+mkuap_raw "$(printf -- '---\nstanding_consent:\n  ok: {owner: o, mode: m, sinks: [], granted: 2026-01-01, expires: 2020-01-01, effects: [read], target: t}\n  ok: {granted: @GRANTED@, expires: @LATER@, effects: [read], target: t}\n---\n')"
 lane "F5 duplicate grant keys are refused, not last-wins" 1 "R3"
 
 # F6 — a leading BOM must not make the machine region look absent. Without the tolerance this still
@@ -469,7 +478,7 @@ lane "F14 a QUOTED grant key in the prose region is caught too (nets agree)" 1 "
 # danger does" — and neither, it turned out, did anything the floor was reading.
 # Each P-lane below was confirmed to return 0 before the fix and 1 after; each is paired with an
 # anti-over-block N-lane so the check is calibrated on a known-negative, not only a known-positive.
-FPGRANT='  ok: {owner: o, mode: m, sinks: [], granted: 2026-07-29, expires: 2026-12-31, effects: [read], target: t}'
+FPGRANT='  ok: {owner: o, mode: m, sinks: [], granted: @GRANTED@, expires: @LATER@, effects: [read], target: t}'
 
 # P-F3a / P-F3b — the drift the review reproduced: same name, same target, same capabilities, same
 # empty sinks; only the acting skill (or what it does) changed.
@@ -493,7 +502,7 @@ lane "N-F3c an intact owner/mode/target/sinks fingerprint still passes (anti-ove
 # P-F3d — presence. A grant written without the fingerprint cannot detect drift in it later, which
 # is the same argument R6 already made for effects/target and did not apply to the other three.
 mkuap 'standing_consent:
-  ok: {granted: 2026-07-29, expires: 2026-12-31, effects: [read], target: t}'
+  ok: {granted: @GRANTED@, expires: @LATER@, effects: [read], target: t}'
 lane "P-F3d a grant recording no owner/mode/sinks has no fingerprint to compare" 1 "R6"
 
 # N-F3e — the FALSY-LAUNDERING control, the defect class this file has now been bitten by three
@@ -507,18 +516,18 @@ lane "N-F3e an EMPTY sinks list is a recorded fingerprint, not a missing one" 0 
 # P-F3f/g — types. The registry side got strict types at R1-b and the grant side got them for
 # effects/target at R6; the three new fields inherit the same rule rather than a laxer one.
 mkuap 'standing_consent:
-  ok: {owner: o, mode: m, sinks: "go-public", granted: 2026-07-29, expires: 2026-12-31, effects: [read], target: t}'
+  ok: {owner: o, mode: m, sinks: "go-public", granted: @GRANTED@, expires: @LATER@, effects: [read], target: t}'
 lane "P-F3f a scalar sinks fingerprint is unreadable, and unreadable is undeclared" 1 "R6"
 
 mkuap 'standing_consent:
-  ok: {owner: "   ", mode: m, sinks: [], granted: 2026-07-29, expires: 2026-12-31, effects: [read], target: t}'
+  ok: {owner: "   ", mode: m, sinks: [], granted: @GRANTED@, expires: @LATER@, effects: [read], target: t}'
 lane "P-F3g a blank owner is not a recorded owner" 1 "R6"
 
 # N-F3h — ONE normalizer, both sides. The registry side reads `owner` through _norm; if the grant
 # side ever compares raw strings, ` o ` and `o` become two values and the gate fires on a file that
 # did not drift. Divergent normalizers is exactly how R2-b was first written wrong.
 mkuap 'standing_consent:
-  ok: {owner: "  o  ", mode: m, sinks: [], granted: 2026-07-29, expires: 2026-12-31, effects: [read], target: t}'
+  ok: {owner: "  o  ", mode: m, sinks: [], granted: @GRANTED@, expires: @LATER@, effects: [read], target: t}'
 lane "N-F3h whitespace around an owner is not drift (single normalizer, both sides)" 0 ""
 
 # ---- R9-F4-b: THE SAME FAIL-OPEN, ONE BRANCH OVER ---------------------------------
@@ -562,7 +571,7 @@ classes:
     promotion_eligible: true
 YAML
 printf -- '---\nstanding_consent: {}\n---\n' > "$TD/u.md"
-bash "$CHK" "$TD/r.yaml" "$TD/u.md" >"$TD/o" 2>&1; _rc=$?
+chk "$TD/r.yaml" "$TD/u.md" >"$TD/o" 2>&1; _rc=$?
 if [ "$_rc" -ne 0 ] && tail -1 "$TD/o" | grep -q '^consent-registry: PASS$'; then
   bad "D3-d prose summary says PASS while the typed exit is $_rc"
 else
@@ -590,10 +599,10 @@ YAML
   cat > "$TD/u.md" <<'YAML'
 ---
 standing_consent:
-  rewrite: {owner: o, mode: m, sinks: [], granted: 2026-07-29, expires: 2026-12-31, effects: [read], target: t}
+  rewrite: {owner: o, mode: m, sinks: [], granted: @GRANTED@, expires: @LATER@, effects: [read], target: t}
 ---
 YAML
-  bash "$CHK" "$TD/r.yaml" "$TD/u.md" >"$TD/o" 2>&1; _rc=$?
+  chk "$TD/r.yaml" "$TD/u.md" >"$TD/o" 2>&1; _rc=$?
   # Assert the RULE, not merely a non-zero exit. These fixtures also trip R7 (their grant effect is
   # not a subset of the malformed capability list), so "exit != 0" would have passed even with the
   # vocabulary check removed — right answer, wrong reason, which is the shape this suite's own
@@ -620,7 +629,7 @@ YAML
 cat > "$TD/u.md" <<'YAML'
 ---
 standing_consent:
-  ok-class: {owner: o, mode: m, sinks: [], granted: 2026-07-29, expires: 2026-12-31, effects: [read], target: t}
+  ok-class: {owner: o, mode: m, sinks: [], granted: @GRANTED@, expires: @LATER@, effects: [read], target: t}
 ---
 YAML
 lane "N-VOCAB every declared capability is still accepted (no over-block)" 0 ""
@@ -630,7 +639,7 @@ printf 'classes: []\n' > "$TD/r.yaml"
 cat > "$TD/u.md" <<'YAML'
 ---
 standing_consent:
-  ok: {owner: o, mode: m, sinks: [], granted: 2026-07-29, expires: 2026-12-31, effects: [read], target: t}
+  ok: {owner: o, mode: m, sinks: [], granted: @GRANTED@, expires: @LATER@, effects: [read], target: t}
 ---
 YAML
 lane "D4  live grant + zero registered classes = BROKEN (1), not 'nothing to join' (3)" 1 ""
@@ -658,7 +667,7 @@ classes:
 YAML
 cat > "$TD/u.md" <<'YAML'
 ---
-defaults: &d {owner: o, mode: m, sinks: [], granted: 2026-07-29, expires: 2026-12-31, effects: [read], target: WRONG}
+defaults: &d {owner: o, mode: m, sinks: [], granted: @GRANTED@, expires: @LATER@, effects: [read], target: WRONG}
 standing_consent:
   ok:
     <<: *d
@@ -674,8 +683,8 @@ lane "K1  a canonical YAML merge-key override is ACCEPTED (over-block closed)" 0
 cat > "$TD/u.md" <<'YAML'
 ---
 standing_consent:
-  ok: {owner: o, mode: m, sinks: [], granted: 2026-07-29, expires: 2026-12-31, effects: [read], target: t}
-  ok: {owner: o, mode: m, sinks: [], granted: 2026-07-29, expires: 2026-12-31, effects: [read], target: t}
+  ok: {owner: o, mode: m, sinks: [], granted: @GRANTED@, expires: @LATER@, effects: [read], target: t}
+  ok: {owner: o, mode: m, sinks: [], granted: @GRANTED@, expires: @LATER@, effects: [read], target: t}
 ---
 YAML
 lane "K1-b a LITERAL duplicate key is still fail-closed (the paired control)" 1 ""
@@ -703,7 +712,7 @@ YAML
 cat > "$TD/u.md" <<'YAML'
 ---
 standing_consent:
-  c: {owner: o, mode: m, sinks: [], granted: 2026-07-29, expires: 2026-12-31, effects: [read], target: t}
+  c: {owner: o, mode: m, sinks: [], granted: @GRANTED@, expires: @LATER@, effects: [read], target: t}
 ---
 YAML
 lane "N-SPELL a spelling variant of the SAME effect class is accepted (no over-block)" 0 ""
@@ -723,7 +732,7 @@ YAML
 cat > "$TD/u.md" <<'YAML'
 ---
 standing_consent:
-  c: {owner: o, mode: m, sinks: [], granted: 2026-07-29, expires: 2026-12-31, effects: [delete], target: t}
+  c: {owner: o, mode: m, sinks: [], granted: @GRANTED@, expires: @LATER@, effects: [delete], target: t}
 ---
 YAML
 lane "P-SPELL a grant WIDER than its class is still refused (the paired control)" 1 "R7"
@@ -747,7 +756,7 @@ lane "P-SPELL a grant WIDER than its class is still refused (the paired control)
 # INDEPENDENT ORACLE computed in the same run: whatever `find_spec` says here, the instrument line
 # must say the same thing. That catches removal, hard-coding, truncation, and drift — everywhere,
 # with no assumption about how PyYAML got installed.
-_prov_line=$(bash "$CHK" 2>&1 | grep -o 'instrument (consent-registry): .*' | head -1)
+_prov_line=$(chk 2>&1 | grep -o 'instrument (consent-registry): .*' | head -1)
 _prov_oracle=$(python3 - <<'ORACLE' 2>/dev/null
 import importlib.util, sys
 s = importlib.util.find_spec("yaml")
@@ -773,7 +782,7 @@ fi
 # precedence than a regular package, so Python keeps scanning the whole path and still finds the real
 # one. Measured — the arm did not move, and the lane correctly called itself decorative.
 _prov_tmp=$(mktemp -d); printf '# shadow module for the PROV-2 arm\n' > "$_prov_tmp/yaml.py"
-_prov_shadow=$(PYTHONPATH="$_prov_tmp" bash "$CHK" 2>&1 | grep -o 'instrument (consent-registry): .*' | head -1)
+_prov_shadow=$(PYTHONPATH="$_prov_tmp" chk 2>&1 | grep -o 'instrument (consent-registry): .*' | head -1)
 rm -rf "$_prov_tmp"
 if [ -z "$_prov_shadow" ]; then
   echo "  ❌ PROV-2 no instrument line under a shadowed yaml"; fail=$((fail+1))
@@ -794,7 +803,7 @@ fi
 # lanes do, and the class-join axis would go unexercised a second time.
 lane_args() {  # desc want_rc [args...] — same as lane() but the flag order is the point
   local desc="$1" want_rc="$2"; shift 2
-  bash "$CHK" "$@" >"$TD/o" 2>&1
+  chk "$@" >"$TD/o" 2>&1
   local rc=$?
   if [ "$rc" -ne "$want_rc" ]; then
     bad "$desc — exit $rc, expected $want_rc"; sed 's/^/     /' "$TD/o"; return
@@ -808,13 +817,13 @@ TWOCLASS="$OKCLASS
 # a) the class IS granted → 0
 mkreg "$TWOCLASS"
 mkuap 'standing_consent:
-  ok: {owner: o, mode: m, sinks: [], granted: 2026-07-29, expires: 2026-12-31, effects: [read], target: t}'
+  ok: {owner: o, mode: m, sinks: [], granted: @GRANTED@, expires: @LATER@, effects: [read], target: t}'
 lane_args "RC-a --require-class on a class that IS granted → 0" 0 --require-class ok "$TD/r.yaml" "$TD/u.md"
 
 # b) a DIFFERENT class is granted, the target appears only as prose → 3, file-wide still 0
 mkreg "$TWOCLASS"
-printf -- '---\nstanding_consent:\n  other: {owner: o2, mode: m2, sinks: [], granted: 2026-07-29, expires: 2026-12-31, effects: [read], target: t2}\n---\n\n# UAP (fixture)\n\n  ok: 안 쓰기로 했다 (revoked)\n' > "$TD/u.md"
-bash "$CHK" "$TD/r.yaml" "$TD/u.md" >/dev/null 2>&1; _fw=$?
+printf -- '---\nstanding_consent:\n  other: {owner: o2, mode: m2, sinks: [], granted: @GRANTED@, expires: @LATER@, effects: [read], target: t2}\n---\n\n# UAP (fixture)\n\n  ok: 안 쓰기로 했다 (revoked)\n' > "$TD/u.md"
+chk "$TD/r.yaml" "$TD/u.md" >/dev/null 2>&1; _fw=$?
 lane_args "RC-b another class granted, target only in prose → 3" 3 --require-class ok "$TD/r.yaml" "$TD/u.md"
 [ "$_fw" -eq 0 ] \
   && ok "RC-b DISCRIMINATION: the file-wide verdict is still 0, so RC-b refused on the class join" \
@@ -834,7 +843,7 @@ lane_args "RC-f --require-class=NAME form is honoured → 3" 3 --require-class=o
 lane_args "RC-g unknown option → 1, not consumed as a path" 1 --bogus "$TD/r.yaml" "$TD/u.md"
 
 # h) the human summary must agree with the typed exit — this file's own rule, applied to the new path
-bash "$CHK" --require-class ok "$TD/r.yaml" "$TD/u.md" >"$TD/o" 2>&1
+chk --require-class ok "$TD/r.yaml" "$TD/u.md" >"$TD/o" 2>&1
 if grep -qE '^consent-registry: UNMEASURED for class `ok`' "$TD/o" && ! grep -qE '^consent-registry: PASS$' "$TD/o"; then
   ok "RC-h summary agrees with the typed exit (no bare PASS above an exit-3 verdict)"
 else
@@ -850,7 +859,7 @@ lane_args "RC-i no flag → file-wide verdict unchanged (0)" 0 "$TD/r.yaml" "$TD
 #    not a name is refused, never repaired.
 mkreg "$TWOCLASS"
 mkuap 'standing_consent:
-  ok: {owner: o, mode: m, sinks: [], granted: 2026-07-29, expires: 2026-12-31, effects: [read], target: t}'
+  ok: {owner: o, mode: m, sinks: [], granted: @GRANTED@, expires: @LATER@, effects: [read], target: t}'
 lane_args "RC-j interior whitespace in the class name → 1, never folded onto a real class" 1 --require-class "o k" "$TD/r.yaml" "$TD/u.md"
 lane_args "RC-k surrounding whitespace IS trimmed → 0 (trim, not squeeze)" 0 --require-class "  ok  " "$TD/r.yaml" "$TD/u.md"
 
@@ -869,13 +878,13 @@ cp "$TD/r.yaml" "$_nlreg" 2>/dev/null && lane_args "RC-l a registry path contain
 # author's filesystem rather than the behaviour. This form works in both.
 # Calibrated: the control proves the reported path tracks argv[1] at all, so the assertion below is
 # a discrimination result and not a grep that could never match.
-bash "$CHK" "/nonexistent-registry-probe.yaml" "$TD/u.md" >"$TD/oc" 2>&1
+chk "/nonexistent-registry-probe.yaml" "$TD/u.md" >"$TD/oc" 2>&1
 if grep -q "nonexistent-registry-probe.yaml" "$TD/oc"; then
   ok "RC-m CONTROL: the reported registry path tracks argv[1]"
 else
   bad "RC-m CONTROL dead: the tool did not name the registry it was given — the assertion below proves nothing"; sed 's/^/     /' "$TD/oc"
 fi
-bash "$CHK" "" "$TD/u.md" >"$TD/o" 2>&1
+chk "" "$TD/u.md" >"$TD/o" 2>&1
 if grep -qE "registry (at|unparseable).*$(basename "$TD")/u\.md" "$TD/o"; then
   bad "RC-m empty positional shifted the argument list — the UAP was read as the registry"; sed 's/^/     /' "$TD/o"
 else
