@@ -215,7 +215,7 @@ is, for any session that does not already know its filename, indistinguishable f
 
 <!-- Add entries in reverse date order (newest at top) -->
 
-### 2026-12-31 | forge-harness | #releases, #v3.33-v3.50, #catalog-drift
+### 2026-12-31 | forge-harness | #releases, #v3.33-v3.51, #catalog-drift
 **File:** `plugins/fh-meta/CHANGELOG.md`
 A release ledger like the one of 2026-10-28, because no session entry was written in between. A line names what to look for in one or two releases, not everything in them. The changelog section of the same version has the rest.
 - v3.33.0 (10-28): absorption queue (`absorption_queue.py`); two extra lines on a builder's context card; post-rewrite check in `ko-tech-writer`.
@@ -234,6 +234,7 @@ A release ledger like the one of 2026-10-28, because no session entry was writte
 - v3.47.0, v3.48.0 (11-22/23): the default, goldfish and elephant review calls of `fh-gate` are read-only; a help or version flag counts only on its own, and under `CI` not even then.
 - v3.49.0 (11-26): protected paths in `.fh-gate-protected` escalate; with `FH_GATE_EXEC=on` the base version of an edited or deleted lane runs too.
 - v3.50.0 (12-31): secret-file read guard in `fh-guard`; skill `essay-writer`; four opt-in cartridges; `agy_walled.sh`; `sim-conductor`, `field-harvest`, `install-wizard` and `goal-quench` ask before a commit or a hook.
+- v3.51.0 (01-01): a new harness that makes something weighs no overall verdict and leaves its worked examples closed; `harness-doctor` counts characters; stopped scripts take their child with them.
 - Not covered: single feature PRs. Dates are those of the changelog; two tags are one day later.
 - Tags: `releases` `catalog-drift`
 

@@ -1,7 +1,7 @@
 # Admitted snapshot of each cartridge in the layer: <plugin> sha256:<hex>, from
 #   python3 scripts/cartridge_admit.py plugins/<plugin> --json   (snapshot_sha256)
 # Read by scripts/cartridge_layer_check.py (CL3). Changing a cartridge changes its hash: re-admit and update the line.
-cart-benchcheck sha256:da6140a499535496c39ade0b0b956024c44e955239ccbb2ad813fba2aee3e8c3
-cart-ocr sha256:da296b217951fdb7380bd618a8ae7f4220cf0d8ca5948c6a856c9efe4e7a698a
-cart-serialcanon sha256:b827a29c9b36e9637d0bf1923bfc33fdc1373049d1eb3d1bbeba613d042e0448
-cart-winport sha256:b189539583a8a2926db1bf0b3c4e379b23d829dfacd1ee3c330d9afa1de76c5d
+cart-benchcheck sha256:0ca2c9961afb6e3de76cf6db784be1320975944a6a65414de6de538658042861
+cart-ocr sha256:e483a9834266ff5631a056b85fb0fee1b79485b90551c8b0cfd8e08782f0bf82
+cart-serialcanon sha256:4f413b752f361ac489d20f6431c0a7762dfc1759304fd4b7515cca30d665b3a8
+cart-winport sha256:5ecc386c212722771ea81c8f744af4f038b1c85e88109ca2a58bd779a27ae2a3
